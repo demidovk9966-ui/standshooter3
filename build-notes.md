@@ -51,3 +51,17 @@
 
 - Тяжёлые артефакты (`dist/`, `node_modules/`, `android/.gradle`, `android/app/build`) в `.gitignore`; exe ~239 МБ превышает лимит GitHub 100 МБ на файл, поэтому его нужно прикладывать к GitHub Releases (ZIP), а не коммитить.
 - Репозиторий инициализируется локально; push требует URL удалённого репозитория и доступа к аккаунту GitHub от пользователя.
+
+## Проверка версии 2.3 (зимнее обновление)
+
+- Версия 2.3.0: `package.json`, `scripts/build-win.cjs`, `src/sw.js` (CACHE `standshooter3-v2.3.0`), `android/app/build.gradle` (versionCode 4, versionName "2.3.0").
+- Карты: `src/shared/maps.js` — core 64x64, port 68x68, dunes 72x72, до 16 спавнов; `pickSpawn` при малом числе игроков использует первые 10 точек.
+- Экономика: серебро ◆ (зарабатывается в бою) и голда ★ (демо-пополнение в разделе «Голда»), 6 ножей (кухонный базовый у всех, дамаск, бабочка «Сапфир»/«Аврора» с вращением, керамбит «Уголёк»/«Мороз»); старые сохранения `coins`/`crystals` мигрируют в `silver`/`gold`.
+- 3D: `drawHero3D`, `drawKnife3D`, зимняя `LobbyScene` с героем в центре, `drawViewModel(fov)` (оружие и руки от первого лица), `Renderer.boxRot` и `beginView`; блоки рисуются без смешивания (непрозрачные). Blender в окружении отсутствовал — модели собраны примитивами WebGL, без .blend/.glb.
+- ПК-сборка: `node scripts/build-win.cjs` — `dist/StandShooter3-win32-x64/StandShooter3.exe` (250 922 496 Б), `app.asar` 723 139 Б.
+- Установщик 2.3: `StandShooter3-Setup.exe` (156 594 176 Б, SHA-256 911A65C4A3F9A683EEB570C2ABE9EB7D28FB279FD446833374F7CF88ECA9D8B5), внутри payload.zip; собран без `d3dcompiler_47.dll` (файл блокируется антивирусом при создании на D:). `dist/StandShooter3-Setup.zip` (156 381 447 Б, SHA-256 87413970216B805697096B631D2D570F01A4AF55414D013EF8217BF97A577718) содержит README.txt и установщик.
+- Проверено из `dist/StandShooter3-Setup.zip`: `--extract-only` — код 0, игра распакована в `%LOCALAPPDATA%/StandShooter3`; в `app.asar` найдены `account_lookup`, `drawViewModel`, `drawHero3D`, `shopBuyKnife`, `silver`, `gold`, «Голда», «Серебро», `2.3.0`; `--smoke-test` — `ELECTRON_SMOKE_OK`. Временные файлы и установленная копия после проверки удалены.
+- Android APK 2.3: `assembleDebug` — BUILD SUCCESSFUL; `versionCode=4`, `versionName=2.3.0`; подпись v2 (Android Debug); `dist/StandShooter3-android-debug.apk` (4 965 530 Б, SHA-256 CFD5B71EF5FC8DCA214E51EBBD697EC030216A3196F67E27DA330037CC65BE3E); `assets/public` (index.html, core.js, game.js, ui.js, sw.js, shared/maps.js) совпадают с `src/` по SHA-256.
+- GitHub Release `v2.3.0` (id 497710919): `StandShooter3-Setup.zip`, `StandShooter3-win32-x64-2.3.0.zip` (158 737 960 Б), `StandShooter3-android-debug.apk`; все ассеты `uploaded`, HEAD 200.
+- Тесты: `node server.test.mjs` — 26 OK; `node server.account.test.mjs` — 10 OK. GitHub Pages (`docs/`) обновлён до 2.3.
+- Ограничение: APK подписан отладочным ключом (не для Google Play); release-сборка AAB для магазинов не завершена (падала на verifyReleaseResources/lintVitalAnalyzeRelease) и в эту версию не входит.
