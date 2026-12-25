@@ -1,0 +1,13 @@
+{
+  "appId": "ru.standshooter3.game",
+  "appName": "СтандШутер 3",
+  "webDir": "src",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#05070c"
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}

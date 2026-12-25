@@ -1,0 +1,20 @@
+{
+  "name": "СТАНДШУТЕР 3",
+  "short_name": "СтандШутер 3",
+  "description": "Тактический шутер: онлайн-перестрелки, тренировка с ботами, клан, друзья и кастомизация.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#05070c",
+  "theme_color": "#070a11",
+  "categories": ["games", "action"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

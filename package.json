@@ -1,0 +1,29 @@
+{
+  "name": "standshooter3",
+  "version": "2.0.0",
+  "description": "СТАНДШУТЕР 3 — тактический шутер с онлайн-режимом, ПК- и Android-сборками",
+  "private": true,
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test:server": "node server.test.mjs",
+    "desktop": "electron .",
+    "build:win": "node scripts/build-win.cjs",
+    "android:sync": "cap sync android",
+    "android:build": "node scripts/build-android.cjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

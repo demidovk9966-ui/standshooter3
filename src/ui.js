@@ -1,0 +1,940 @@
+'use strict';
+
+/* =========================================================
+   СТАНДШУТЕР 3 — лобби и огромные вкладки (инвентарь, клан, друзья, настройки)
+   ========================================================= */
+
+const HUB_TITLES = { shop: 'МАГАЗИН', inventory: 'ИНВЕНТАРЬ', clan: 'НАСТРОЙКА КЛАНА', friends: 'ДРУЗЬЯ', settings: 'НАСТРОЙКА ИГРЫ' };
+const QUALITY_LABELS = { low: 'Низкое', medium: 'Среднее', high: 'Высокое' };
+
+let HUB_TAB = null;
+let INV_SELECTED = null;
+let CLAN_DRAFT = null;
+let FRIEND_FILTER = 'all';
+let FRIEND_SEARCH = '';
+let nameHelloTimer = 0;
+
+function initialOf(name) { return String(name || '?').trim().slice(0, 1).toUpperCase() || '?'; }
+function rarityClass(skin) { return 'rarity-' + skin.rarity; }
+function mapOnline(id) {
+  if (Net.status !== 'online') return 0;
+  return (Net.rooms && Number(Net.rooms[id])) || 0;
+}
+
+/* =========================================================
+   ПРОФИЛЬ, КАРТЫ, ЕЖЕДНЕВНАЯ НАГРАДА
+   ========================================================= */
+function renderProfile() {
+  const s = SAVE;
+  const need = xpNeedFor(s.level);
+  const nameInput = $('#playerName');
+  if (document.activeElement !== nameInput) nameInput.value = s.name;
+  $('#avatarLvl').textContent = s.level;
+  $('#rankName').textContent = rankOf(s.level);
+  $('#sideRank').textContent = rankOf(s.level);
+  $('#xpText').textContent = s.xp + ' / ' + need;
+  $('#xpBar').style.width = clamp(s.xp / need * 100, 0, 100) + '%';
+  $('#coins').textContent = s.coins;
+  $('#statKills').textContent = s.kills;
+  const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
+  $('#statAcc').textContent = acc + '%';
+  $('#sideWins').textContent = s.wins;
+  $('#sideClan').textContent = s.clan.tag ? '[' + s.clan.tag + '] ' + (s.clan.name || 'Клан') : '—';
+  const chip = $('#profileChip');
+  if (chip) {
+    if (Net.status === 'online') { chip.textContent = 'в сети'; chip.className = 'chip on'; }
+    else if (Net.status === 'connecting') { chip.textContent = 'подключение'; chip.className = 'chip'; }
+    else { chip.textContent = 'локально'; chip.className = 'chip dim'; }
+  }
+}
+
+function renderDaily() {
+  const wrap = $('#dailyRewards');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const d = SAVE.daily, today = todayKey(), streak = d.streak || 0;
+  for (let i = 0; i < 7; i++) {
+    const el = document.createElement('div');
+    const done = i < streak;
+    const isToday = i === streak && d.last !== today;
+    el.className = 'day' + (done ? ' done' : '') + (isToday ? ' today' : '');
+    el.innerHTML = '<span>Д' + (i + 1) + '</span><b>' + (100 + i * 40) + '</b>';
+    wrap.appendChild(el);
+  }
+  $('#dailyStreak').textContent = 'серия ' + streak;
+  const btn = $('#btnDaily');
+  const claimed = d.last === today;
+  btn.disabled = claimed;
+  btn.textContent = claimed ? 'Уже получено' : 'Забрать награду';
+}
+
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+
+function claimDaily() {
+  const d = SAVE.daily, today = todayKey();
+  if (d.last === today) return;
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yk = y.getFullYear() + '-' + (y.getMonth() + 1) + '-' + y.getDate();
+  d.streak = d.last === yk ? Math.min(7, (d.streak || 0) + 1) : 1;
+  d.last = today;
+  const coins = coinBonus(100 + (d.streak - 1) * 40);
+  SAVE.coins += coins; saveNow();
+  renderDaily(); renderProfile(); Sound.ui();
+  toast('Награда получена: +' + coins + ' монет', 2600, 'ok');
+}
+
+function updatePlaySub() {
+  const el = $('#playSub'); if (!el) return;
+  const m = MAPS[SAVE.map] || MAPS.core;
+  if (SAVE.mode === 'online') el.textContent = 'онлайн · ' + m.name.toLowerCase() + ' · до 20 убийств';
+  else el.textContent = 'тренировка · ' + m.name.toLowerCase() + ' · волны ботов';
+}
+
+function applyModeUI() {
+  $$('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === SAVE.mode));
+  updatePlaySub();
+}
+
+function setMode(mode) {
+  if (mode !== 'online' && mode !== 'solo') return;
+  SAVE.mode = mode; saveNow(); applyModeUI(); Sound.ui();
+  if (mode === 'online' && Net.status !== 'online') {
+    toast('Сервер пока не в сети — при старте попробуем подключиться ещё раз', 2600);
+    Net.waitOnline(900);
+  }
+}
+
+function renderMaps() {
+  const wrap = $('#mapList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const tones = {
+    core: 'linear-gradient(135deg,#33465f,#141d2a)',
+    port: 'linear-gradient(135deg,#523526,#1d1512)',
+    dunes: 'linear-gradient(135deg,#5c4a2b,#241d12)'
+  };
+  Object.values(MAPS).forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'map-item' + (SAVE.map === m.id ? ' active' : '');
+    btn.dataset.map = m.id;
+    const n = mapOnline(m.id);
+    btn.innerHTML = '<div class="map-thumb" style="background:' + tones[m.id] + '"></div>' +
+      '<div class="map-meta"><b>' + esc(m.name) + '</b><i>' + esc(m.sub) + '</i></div>' +
+      '<div><div class="map-count' + (n ? '' : ' zero') + '">' + (Net.status === 'online' ? n + ' в игре' : 'локально') + '</div>' +
+      '<div class="map-deg" style="margin-top:3px;text-align:right">' + esc(m.tag) + '</div></div>';
+    btn.addEventListener('click', () => {
+      SAVE.map = m.id; saveNow(); renderMaps(); Sound.ui();
+      const desc = $('#mapDesc'); if (desc) desc.textContent = m.desc;
+      Net.refreshHello();
+    });
+    wrap.appendChild(btn);
+  });
+  const m = MAPS[SAVE.map] || MAPS.core;
+  const desc = $('#mapDesc'); if (desc) desc.textContent = m.desc;
+  const mp = $('#mapPlayers'); if (mp) mp.textContent = Net.status === 'online' ? Net.online + ' онлайн' : (Net.status === 'connecting' ? 'подключение…' : 'офлайн');
+  updatePlaySub();
+}
+
+/* =========================================================
+   ДРУЗЬЯ: ОБЩИЕ ДАННЫЕ
+   ========================================================= */
+function onlineMap() {
+  const m = new Map();
+  if (Net.status === 'online') {
+    for (const p of Net.players) if (p && p.name) m.set(String(p.name).toLowerCase(), p);
+  }
+  return m;
+}
+
+function renderLobbyFriends() {
+  const ul = $('#friendsList'); if (!ul) return;
+  const online = Net.status === 'online' ? Net.players.slice() : [];
+  const local = SAVE.friends || [];
+  const seen = new Set();
+  const rows = [];
+  online.sort((a, b) => (a.status === 'playing' ? 0 : 1) - (b.status === 'playing' ? 0 : 1));
+  for (const p of online) {
+    const key = String(p.name || '').toLowerCase();
+    seen.add(key);
+    rows.push({
+      name: p.name || 'Игрок', clan: p.clan || '', playing: p.status === 'playing',
+      self: p.id === Net.id, map: p.map || ''
+    });
+  }
+  for (const f of local) {
+    const key = String(f.n || '').toLowerCase();
+    if (seen.has(key)) continue;
+    rows.push({ name: f.n, clan: '', playing: false, offline: true });
+  }
+  const fc = $('#friendsCount');
+  if (fc) fc.textContent = Net.status === 'online' ? Net.online + ' в сети' : 'офлайн';
+  ul.innerHTML = '';
+  if (!rows.length) {
+    ul.innerHTML = '<li class="friend-empty" style="display:block;background:none;border:0;padding:8px 2px">' +
+      (Net.status === 'online' ? 'В сети пока только вы. Откройте вкладку «Друзья», чтобы пригласить игроков.' : 'Сервер не в сети. Запустите <b>node server.js</b> или укажите адрес во вкладке «Настройки».') + '</li>';
+    return;
+  }
+  rows.slice(0, 7).forEach(r => {
+    const li = document.createElement('li');
+    const tag = r.clan ? '<small>[' + esc(r.clan) + ']</small>' : '';
+    const status = r.playing ? 'в игре' : (r.offline ? 'не в сети' : (r.self ? 'вы' : 'в лобби'));
+    li.innerHTML = '<div class="f-ava' + (r.playing ? ' playing' : '') + '">' + esc(initialOf(r.name)) + '</div>' +
+      '<div class="f-name">' + esc(r.name) + tag + '</div>' +
+      '<div class="f-status ' + (r.playing ? 'playing' : (r.offline ? 'off' : '')) + '">' + status + '</div>';
+    ul.appendChild(li);
+  });
+}
+
+function updateNetBadges() {
+  const pill = $('#netPill'), txt = $('#netPillText');
+  if (pill && txt) {
+    pill.classList.toggle('online', Net.status === 'online');
+    pill.classList.toggle('connecting', Net.status === 'connecting');
+    txt.textContent = Net.status === 'online' ? 'онлайн · ' + Net.online : (Net.status === 'connecting' ? 'подключение…' : 'локальный режим');
+  }
+  $$('.map-item').forEach(el => {
+    const c = el.querySelector('.map-count'); if (!c) return;
+    const id = el.dataset.map;
+    const n = mapOnline(id);
+    c.textContent = Net.status === 'online' ? n + ' в игре' : 'локально';
+    c.classList.toggle('zero', n === 0);
+  });
+  const mp = $('#mapPlayers');
+  if (mp) mp.textContent = Net.status === 'online' ? Net.online + ' онлайн' : (Net.status === 'connecting' ? 'подключение…' : 'офлайн');
+  const badge = $('#hubFriendsBadge');
+  if (badge) badge.textContent = Net.status === 'online' ? String(Net.online) : '0';
+  const chip = $('#profileChip');
+  if (chip) {
+    if (Net.status === 'online') { chip.textContent = 'в сети'; chip.className = 'chip on'; }
+    else if (Net.status === 'connecting') { chip.textContent = 'подключение'; chip.className = 'chip'; }
+    else { chip.textContent = 'локально'; chip.className = 'chip dim'; }
+  }
+  renderLobbyFriends();
+  if (HUB_TAB === 'friends') refreshFriendsHub();
+  if (HUB_TAB === 'settings') refreshNetStatusBox();
+}
+
+function onNetUi(evt) {
+  updateNetBadges();
+  if (evt === 'chat' && HUB_TAB === 'friends') renderLobbyChat();
+}
+
+/* =========================================================
+   МОДАЛКА И БУФЕР ОБМЕНА
+   ========================================================= */
+function openModal(title, html) {
+  $('#modalTitle').textContent = title;
+  $('#modalBody').innerHTML = html;
+  $('#modal').classList.remove('hidden');
+}
+function closeModal() { $('#modal').classList.add('hidden'); }
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-999px'; ta.style.top = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+
+/* =========================================================
+   ОГРОМНЫЕ ВКЛАДКИ: ОТКРЫТИЕ И РОУТИНГ
+   ========================================================= */
+function openHub(tab) {
+  if (Game.state.active) return;
+  if (!HUB_TITLES[tab]) tab = 'inventory';
+  HUB_TAB = tab;
+  INV_SELECTED = SAVE.equipped;
+  if (tab === 'clan') CLAN_DRAFT = { ...SAVE.clan };
+  $('#hub').classList.remove('hidden');
+  renderHub();
+  Sound.ui();
+}
+
+function closeHub() {
+  if ($('#hub').classList.contains('hidden')) return;
+  $('#hub').classList.add('hidden');
+  HUB_TAB = null; CLAN_DRAFT = null;
+  renderProfile();
+}
+
+function switchHub(tab) {
+  if (!HUB_TITLES[tab] || HUB_TAB === tab) return;
+  HUB_TAB = tab;
+  if (tab === 'inventory') INV_SELECTED = SAVE.equipped;
+  if (tab === 'clan') CLAN_DRAFT = { ...SAVE.clan };
+  renderHub(); Sound.ui();
+}
+
+function renderHub() {
+  if (!HUB_TAB) return;
+  $('#hubTitle').textContent = HUB_TITLES[HUB_TAB];
+  $$('#hubTabs button').forEach(b => b.classList.toggle('active', b.dataset.hub === HUB_TAB));
+  const badge = $('#hubFriendsBadge'); if (badge) badge.textContent = Net.status === 'online' ? String(Net.online) : '0';
+  const body = $('#hubBody');
+  body.scrollTop = 0;
+  if (HUB_TAB === 'inventory') body.innerHTML = renderInventoryHub();
+  else if (HUB_TAB === 'clan') body.innerHTML = renderClanHub();
+  else if (HUB_TAB === 'friends') { body.innerHTML = renderFriendsSkeleton(); refreshFriendsHub(); renderLobbyChat(); }
+  else if (HUB_TAB === 'settings') { body.innerHTML = renderSettingsHub(); refreshNetStatusBox(); }
+  else body.innerHTML = renderShopHub();
+}
+
+/* =========================================================
+   ВКЛАДКА «ИНВЕНТАРЬ»
+   ========================================================= */
+function renderInventoryHub() {
+  if (!INV_SELECTED || !SKINS[INV_SELECTED]) INV_SELECTED = SAVE.equipped;
+  const sel = SKINS[INV_SELECTED] || SKINS.ash;
+  const owned = SAVE.owned.includes(sel.id), eq = SAVE.equipped === sel.id;
+  const acc = SAVE.shots ? Math.round(SAVE.hits / SAVE.shots * 100) : 0;
+  let action;
+  if (eq) action = '<button class="primary big" disabled>ЭКИПИРОВАНО</button>';
+  else if (owned) action = '<button class="primary big" id="invEquipBtn">ЭКИПИРОВАТЬ</button>';
+  else action = '<button class="primary big" id="invBuyBtn"' + (SAVE.coins < sel.price ? ' disabled' : '') + '>КУПИТЬ ЗА ◆ ' + sel.price + '</button>';
+  const notEnough = !owned && SAVE.coins < sel.price ? '<span class="hint-text">Не хватает ◆ ' + (sel.price - SAVE.coins) + ' — сыграйте матч или заберите ежедневную награду.</span>' : '';
+
+  const statsHtml = sel.stats.map((v, i) =>
+    '<div class="stat-row"><span>' + STAT_LABELS[i] + '</span><div class="stat-bar"><i style="width:' + v + '%"></i></div><b>' + v + '</b></div>'
+  ).join('');
+
+  const cards = SHOP_ORDER.map(id => {
+    const sk = SKINS[id];
+    const own = SAVE.owned.includes(id), cur = SAVE.equipped === id, selected = id === sel.id;
+    return '<button type="button" class="skin-card' + (selected ? ' selected' : '') + (cur ? ' equipped' : '') + (own ? '' : ' locked') + '" data-skin="' + id + '">' +
+      '<div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.hi + ')"></div>' +
+      '<h4>' + esc(sk.name) + '</h4><small class="' + rarityClass(sk) + '">' + esc(sk.rarityName) + ' · скин S3-ШТУРМ</small>' +
+      '<div class="skin-price"><span>' + (own ? (cur ? 'Экипирован' : 'В коллекции') : '◆ ' + sk.price) + '</span>' +
+      '<em>' + (own ? 'ЕСТЬ' : 'КУПИТЬ') + '</em></div></button>';
+  }).join('');
+
+  const ownedCount = SAVE.owned.length;
+  return '<div class="hub-page inv-page">' +
+    '<div class="inv-top">' +
+      '<section class="inv-hero card" style="--glow:' + sel.rgb + '">' +
+        '<div class="inv-hero-head">' +
+          '<span class="eyebrow">ВИТРИНА · ОСНОВНОЕ ОРУЖИЕ</span>' +
+          '<h2>S3-ШТУРМ <b>AK</b> · ' + esc(sel.name.toUpperCase()) + '</h2>' +
+          '<p>Штурмовая винтовка под патрон 7.62. Магазин на 30 патронов, реальные пули-снаряды, отдача и прицеливание по ПКМ.</p>' +
+        '</div>' +
+        '<div class="inv-gun"><div class="inv-gun-glow"></div>' + gunSvg(sel, 'inv_' + sel.id) +
+          '<div class="inv-gun-tag"><b>' + esc(sel.name) + '</b><i class="' + rarityClass(sel) + '">' + esc(sel.rarityName) + '</i></div>' +
+        '</div>' +
+        '<div class="inv-stats">' + statsHtml + '</div>' +
+        '<div class="inv-actions">' + action + '<button class="secondary big" data-hub-go="shop">В МАГАЗИН</button>' + notEnough + '</div>' +
+      '</section>' +
+      '<aside class="inv-side">' +
+        '<div class="card"><div class="card-head"><h3>Статистика</h3><span>профиль</span></div>' +
+          '<div class="inv-summary">' +
+            '<div class="inv-mini"><i>Монеты</i><b class="gold">◆ ' + SAVE.coins + '</b></div>' +
+            '<div class="inv-mini"><i>Убийств</i><b class="cyan">' + SAVE.kills + '</b></div>' +
+            '<div class="inv-mini"><i>Точность</i><b class="green">' + acc + '%</b></div>' +
+            '<div class="inv-mini"><i>Уровень</i><b>' + SAVE.level + ' · ' + esc(rankOf(SAVE.level)) + '</b></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card inv-loadout"><div class="card-head"><h3>Экипировка</h3><span>' + ownedCount + ' / ' + SHOP_ORDER.length + ' скинов</span></div>' +
+          '<div class="loadout-slot"><div class="ls-ico">✦</div><div><b>Основное оружие</b><i>S3-ШТУРМ AK · 7.62</i></div><em>30 / ' + MAX_RESERVE_HINT + '</em></div>' +
+          '<div class="loadout-slot"><div class="ls-ico">◈</div><div><b>Скин оружия</b><i>' + esc((SKINS[SAVE.equipped] || SKINS.ash).name) + '</i></div><em>АКТИВЕН</em></div>' +
+          '<div class="loadout-slot"><div class="ls-ico">✚</div><div><b>Броня</b><i>Штурмовой жилет · 100 HP</i></div><em>ГОТОВ</em></div>' +
+          '<div class="loadout-slot"><div class="ls-ico">⚑</div><div><b>Клан</b><i>' + (SAVE.clan.tag ? '[' + esc(SAVE.clan.tag) + '] ' + esc(SAVE.clan.name || 'Клан') : 'Клан не выбран') + '</i></div><em>' + (SAVE.clan.tag ? 'БОНУС +5%' : 'НЕТ') + '</em></div>' +
+        '</div>' +
+      '</aside>' +
+    '</div>' +
+    '<section class="card"><div class="card-head"><h3>Коллекция скинов</h3><span>Нажмите на карточку для предпросмотра · экипирован: ' + esc((SKINS[SAVE.equipped] || SKINS.ash).name) + '</span></div>' +
+      '<div class="skin-grid">' + cards + '</div></section>' +
+  '</div>';
+}
+const MAX_RESERVE_HINT = 180;
+
+function equipSkin(id) {
+  if (!SKINS[id]) return;
+  if (!SAVE.owned.includes(id)) { toast('Сначала купите этот скин', 2200, 'bad'); return; }
+  SAVE.equipped = id; saveNow(); Net.refreshHello();
+  renderProfile();
+  if (HUB_TAB) renderHub();
+  Sound.ui();
+  toast('Экипирован скин: ' + SKINS[id].name, 2200, 'ok');
+}
+
+function buySkin(id) {
+  const item = SKINS[id]; if (!item) return;
+  if (SAVE.owned.includes(id)) { INV_SELECTED = id; if (HUB_TAB) renderHub(); return; }
+  if (SAVE.coins < item.price) { toast('Недостаточно монет: нужно ◆ ' + item.price, 2400, 'bad'); return; }
+  SAVE.coins -= item.price; SAVE.owned.push(id); SAVE.equipped = id; saveNow(); Net.refreshHello();
+  INV_SELECTED = id;
+  renderProfile();
+  if (HUB_TAB) renderHub();
+  Sound.ui();
+  toast('Куплено и экипировано: ' + item.name, 2600, 'ok');
+}
+
+/* =========================================================
+   ВКЛАДКА «НАСТРОЙКА КЛАНА»
+   ========================================================= */
+function clanMembersList() {
+  const arr = [{ name: SAVE.name || 'Игрок', role: 'Лидер', self: true, level: SAVE.level }];
+  for (const f of SAVE.friends) arr.push({ name: f.n, role: 'Боец', level: 1 + Math.floor((f.n || 'x').length % 8) });
+  return arr;
+}
+
+function renderClanHub() {
+  if (!CLAN_DRAFT) CLAN_DRAFT = { ...SAVE.clan };
+  const d = CLAN_DRAFT;
+  const color = d.color || '#ff7a1a';
+  const rgb = hexToRgb(color).join(',');
+  const members = clanMembersList();
+  const lvl = clanLevelOf(SAVE.clan.xp || 0), clXp = (SAVE.clan.xp || 0) % 500;
+  const emOpts = CLAN_EMBLEMS.map(e => '<button type="button" class="emblem-opt' + (d.emblem === e.id ? ' active' : '') + '" data-emblem="' + e.id + '">' + e.label + '</button>').join('');
+  const colOpts = CLAN_COLORS.map(c => '<button type="button" class="color-opt' + (color.toLowerCase() === c.toLowerCase() ? ' active' : '') + '" data-clan-color="' + c + '" style="background:' + c + '" aria-label="Цвет ' + c + '"></button>').join('');
+  const membersHtml = members.map((m, i) =>
+    '<div class="clan-member"><div class="clan-emblem tiny">' + esc(initialOf(m.name)) + '</div>' +
+    '<div><b>' + esc(m.name) + '</b><i>Уровень ' + m.level + '</i></div><em>' + m.role + '</em></div>'
+  ).join('');
+
+  return '<div class="hub-page clan-page" style="--clan:' + color + ';--clan-2:' + lightenHex(color, 0.5) + ';--clan-rgb:' + rgb + '">' +
+    '<section class="clan-banner" id="clanBanner">' +
+      '<div class="clan-emblem big" id="clanBigEmblem">' + emblemLabel(d.emblem) + '</div>' +
+      '<div class="clan-banner-info">' +
+        '<span class="eyebrow">КЛАН-ПРОФИЛЬ · ВИЗИТНАЯ КАРТОЧКА</span>' +
+        '<h2 id="clanPreviewName">' + esc((d.name || 'БЕЗЫМЯННЫЙ КЛАН').toUpperCase()) + '</h2>' +
+        '<p id="clanPreviewMotto">' + esc(d.motto || 'Девиз ещё не выбран') + '</p>' +
+        '<div class="clan-tags"><span id="clanPreviewTag">[' + esc(d.tag || 'S3') + ']</span><span id="clanMembersBadge">' + members.length + ' участников</span><span id="clanLevelTag">Уровень ' + lvl + '</span><span>+5% опыта · +10% монет</span></div>' +
+      '</div>' +
+      '<div class="clan-level"><span>Уровень клана</span><b id="clanLevelNum">' + lvl + '</b><div class="xp-bar" style="margin-top:8px"><i id="clanXpBar" style="width:' + clamp(clXp / 500 * 100, 0, 100) + '%"></i></div><small id="clanXpText">' + clXp + ' / 500 XP</small></div>' +
+    '</section>' +
+    '<div class="clan-grid">' +
+      '<section class="card">' +
+        '<div class="card-head"><h3>Настройка клана</h3><span>изменения применяются кнопкой «Сохранить»</span></div>' +
+        '<div class="field"><label for="clanName">Название клана</label><input class="text-field" id="clanName" maxlength="22" value="' + escAttr(d.name || '') + '" placeholder="Например: Стальные волки" autocomplete="off"></div>' +
+        '<div class="field"><label for="clanTag">Тег клана · 2–5 символов</label><input class="text-field" id="clanTag" maxlength="5" value="' + escAttr(d.tag || '') + '" placeholder="SW" autocomplete="off"></div>' +
+        '<div class="field"><label for="clanMotto">Девиз</label><input class="text-field" id="clanMotto" maxlength="64" value="' + escAttr(d.motto || '') + '" placeholder="Например: Один за всех — и пули мимо" autocomplete="off"></div>' +
+        '<div class="field"><label>Эмблема</label><div class="emblem-picker">' + emOpts + '</div></div>' +
+        '<div class="field"><label>Цвет клана</label><div class="color-picker">' + colOpts + '</div></div>' +
+        '<div class="clan-actions"><button class="primary" id="clanSave">Сохранить клан</button><button class="secondary" id="clanCopy">Скопировать приглашение</button><button class="secondary" id="clanReset">Очистить</button></div>' +
+      '</section>' +
+      '<section class="card">' +
+        '<div class="card-head"><h3>Карточка клана</h3><span>так вас видят друзья</span></div>' +
+        '<div class="clan-card" id="clanCard">' +
+          '<div class="clan-emblem big" id="clanCardEmblem">' + emblemLabel(d.emblem) + '</div>' +
+          '<h4 id="clanCardName">' + esc((d.name || 'БЕЗЫМЯННЫЙ КЛАН').toUpperCase()) + '</h4>' +
+          '<p id="clanCardMotto">' + esc(d.motto || 'Девиз ещё не выбран') + '</p>' +
+          '<div class="clan-tags" style="justify-content:center"><span id="clanCardTag">[' + esc(d.tag || 'S3') + ']</span><span>Уровень ' + lvl + '</span></div>' +
+          '<div class="clan-card-stats"><div><b>' + (SAVE.clan.tag ? SAVE.level : 1) + '</b><i>Уровень</i></div><div><b>' + SAVE.wins + '</b><i>Победы</i></div><div><b>' + members.length + '</b><i>Состав</i></div></div>' +
+        '</div>' +
+        '<div class="clan-perks">' +
+          '<div class="perk"><i>XP</i><b>Сыгранность</b><span>+5% опыта за каждый матч, пока клан создан.</span></div>' +
+          '<div class="perk"><i>◆</i><b>Клановая казна</b><span>+10% монет за победы и убийства.</span></div>' +
+          '<div class="perk"><i>★</i><b>Метка в бою</b><span>Тег клана [TAG] виден в лобби и в онлайне.</span></div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="card" style="grid-column:1/-1"><div class="card-head"><h3>Состав клана</h3><span>лидер и друзья из списка</span></div><div class="clan-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">' + membersHtml + '</div></section>' +
+    '</div>' +
+  '</div>';
+}
+
+function emblemLabel(id) {
+  const e = CLAN_EMBLEMS.find(x => x.id === id);
+  return e ? e.label : 'S3';
+}
+
+function readClanInputs() {
+  if (!CLAN_DRAFT) CLAN_DRAFT = { ...SAVE.clan };
+  const n = $('#clanName'), t = $('#clanTag'), m = $('#clanMotto');
+  if (n) CLAN_DRAFT.name = n.value.trim().slice(0, 22);
+  if (t) CLAN_DRAFT.tag = t.value.trim().toUpperCase().replace(/[^A-ZА-ЯЁ0-9]/g, '').slice(0, 5);
+  if (m) CLAN_DRAFT.motto = m.value.trim().slice(0, 64);
+}
+
+function updateClanPreviewDom() {
+  if (!CLAN_DRAFT) return;
+  readClanInputs();
+  const d = CLAN_DRAFT;
+  const page = $('.clan-page'); if (!page) return;
+  const color = d.color || '#ff7a1a';
+  page.style.setProperty('--clan', color);
+  page.style.setProperty('--clan-2', lightenHex(color, 0.5));
+  page.style.setProperty('--clan-rgb', hexToRgb(color).join(','));
+  const name = (d.name || 'Безымянный клан').toUpperCase();
+  const motto = d.motto || 'Девиз ещё не выбран';
+  const tag = '[' + (d.tag || 'S3') + ']';
+  const emblem = emblemLabel(d.emblem);
+  const set = (id, val) => { const el = $('#' + id); if (el) el.textContent = val; };
+  set('clanPreviewName', name); set('clanCardName', name);
+  set('clanPreviewMotto', motto); set('clanCardMotto', motto);
+  set('clanPreviewTag', tag); set('clanCardTag', tag);
+  $$('.clan-emblem.big', page).forEach(el => { el.textContent = emblem; });
+  $$('.clan-member .clan-emblem.tiny', page).forEach(el => { el.textContent = emblem; });
+}
+
+function saveClan() {
+  if (!CLAN_DRAFT) CLAN_DRAFT = { ...SAVE.clan };
+  readClanInputs();
+  const name = CLAN_DRAFT.name.trim().slice(0, 22);
+  let tag = CLAN_DRAFT.tag.trim().toUpperCase().replace(/[^A-ZА-ЯЁ0-9]/g, '').slice(0, 5);
+  if (!name) { toast('Введите название клана', 2400, 'bad'); return; }
+  if (tag.length < 2) {
+    const auto = name.replace(/[^A-Za-zА-Яа-яЁё0-9]/g, '').toUpperCase().slice(0, 3);
+    if (auto.length >= 2) tag = auto; else { toast('Тег клана: 2–5 букв или цифр', 2400, 'bad'); return; }
+  }
+  SAVE.clan = {
+    ...SAVE.clan, name, tag, motto: (CLAN_DRAFT.motto || '').slice(0, 64),
+    emblem: CLAN_DRAFT.emblem || 's3', color: CLAN_DRAFT.color || '#ff7a1a'
+  };
+  saveNow(); Net.refreshHello(); renderProfile();
+  CLAN_DRAFT = { ...SAVE.clan };
+  renderHub();
+  Sound.ui();
+  toast('Клан сохранён: [' + tag + '] ' + name + ' · бонусы активны', 2800, 'ok');
+}
+
+function resetClanDraft() {
+  CLAN_DRAFT = { ...SAVE.clan, name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a' };
+  renderHub();
+  toast('Черновик очищен — нажмите «Сохранить клан», чтобы применить', 2600);
+}
+
+async function copyClanInvite() {
+  readClanInputs();
+  const d = CLAN_DRAFT || {};
+  const tag = d.tag ? '[' + d.tag + '] ' : '';
+  const name = d.name || 'мой клан';
+  const text = 'Вступай в клан «' + name + '» ' + tag + 'в СТАНДШУТЕР 3! Мой ник: ' + (SAVE.name || 'Игрок') + '.';
+  const ok = await copyText(text);
+  toast(ok ? 'Приглашение в клан скопировано в буфер обмена' : 'Не удалось скопировать — текст: ' + text, ok ? 2400 : 4200, ok ? 'ok' : 'bad');
+}
+
+/* =========================================================
+   ВКЛАДКА «ДРУЗЬЯ»
+   ========================================================= */
+function renderFriendsSkeleton() {
+  return '<div class="hub-page friends-page">' +
+    '<div class="friends-stats">' +
+      '<div class="fstat"><div class="fstat-ico">◎</div><div><b id="fStatOnline">0</b><span>всего в сети</span></div></div>' +
+      '<div class="fstat"><div class="fstat-ico">⚔</div><div><b id="fStatPlaying">0</b><span>сейчас в бою</span></div></div>' +
+      '<div class="fstat"><div class="fstat-ico">☰</div><div><b id="fStatLobby">0</b><span>в лобби</span></div></div>' +
+      '<div class="fstat net" id="fNetBox"><div class="net-line"><i></i><span id="fNetStatus">Подключение…</span></div><div class="net-url" id="fNetUrl"></div></div>' +
+    '</div>' +
+    '<section class="card">' +
+      '<div class="card-head"><h3>Игроки в сети</h3><button class="mini-btn" id="friendsRefreshBtn" type="button">Обновить</button></div>' +
+      '<div class="friends-toolbar">' +
+        '<input class="text-field" id="friendSearch" maxlength="24" placeholder="Поиск по нику или клану…" autocomplete="off" value="' + escAttr(FRIEND_SEARCH) + '">' +
+        '<div class="filter-chips" id="friendFilters"><button type="button" data-filter="all">Все</button><button type="button" data-filter="playing">В игре</button><button type="button" data-filter="lobby">В лобби</button></div>' +
+      '</div>' +
+      '<div class="online-list" id="onlinePlayersList"></div>' +
+    '</section>' +
+    '<div class="friends-two-col">' +
+      '<section class="card"><div class="card-head"><h3>Мои друзья</h3><span id="localFriendsCount"></span></div>' +
+        '<div class="local-friends" id="localFriendsList"></div>' +
+        '<div class="add-friend-row"><input class="text-field" id="friendAddInput" maxlength="16" placeholder="Ник друга" autocomplete="off"><button id="friendAddBtn" type="button">Добавить</button></div>' +
+      '</section>' +
+      '<section class="card"><div class="card-head"><h3>Чат лобби</h3><span>сообщения игроков онлайн</span></div>' +
+        '<div class="chat-log" id="lobbyChat"></div>' +
+        '<div class="chat-form"><input class="text-field" id="lobbyChatInput" maxlength="160" placeholder="Написать игрокам в лобби…" autocomplete="off"><button id="lobbyChatSend" type="button">Отправить</button></div>' +
+      '</section>' +
+    '</div>' +
+  '</div>';
+}
+
+function playerRow(p, opts) {
+  opts = opts || {};
+  const name = p.name || 'Игрок';
+  const playing = p.status === 'playing';
+  const isSelf = p.id === Net.id;
+  const isLocal = (SAVE.friends || []).some(f => String(f.n).toLowerCase() === String(name).toLowerCase());
+  let statusText;
+  if (playing) statusText = 'в бою · «' + ((MAPS[p.map] && MAPS[p.map].name) || p.map || 'арена') + '»';
+  else statusText = isSelf ? 'это вы · в лобби' : 'в лобби';
+  let actions = '';
+  if (!isSelf) {
+    if (playing) actions += '<button class="mini-btn go" type="button" data-fjoin="' + escAttr(p.id) + '">В матч</button>';
+    else actions += '<button class="mini-btn" type="button" data-finvite="' + escAttr(p.id) + '">Позвать</button>';
+    if (!isLocal) actions += '<button class="mini-btn" type="button" data-fadd="' + escAttr(name) + '">В друзья</button>';
+  } else if (opts.showRemove) {
+    actions += '<button class="mini-btn" type="button" data-fremove="' + escAttr(name) + '">Убрать</button>';
+  }
+  return '<div class="player-card' + (isSelf ? ' self' : '') + '">' +
+    '<div class="p-ava' + (playing ? ' playing' : '') + '">' + esc(initialOf(name)) + '</div>' +
+    '<div class="p-info"><b>' + (p.clan ? '<small>[' + esc(p.clan) + ']</small>' : '') + esc(name) + '</b>' +
+    '<span class="' + (playing ? 'playing' : '') + '">' + statusText + ' · ур. ' + (p.level || 1) + '</span></div>' +
+    '<div class="p-actions">' + actions + '</div></div>';
+}
+
+function refreshFriendsHub() {
+  if (HUB_TAB !== 'friends') return;
+  const listEl = $('#onlinePlayersList');
+  if (!listEl) return;
+  const players = Net.status === 'online' ? Net.players.slice() : [];
+  const online = Net.status === 'online' ? Net.online : 0;
+  const playing = players.filter(p => p.status === 'playing').length;
+  const lobby = players.filter(p => p.status !== 'playing').length;
+  const setTxt = (id, v) => { const el = $('#' + id); if (el) el.textContent = v; };
+  setTxt('fStatOnline', String(online)); setTxt('fStatPlaying', String(playing)); setTxt('fStatLobby', String(lobby));
+  const netBox = $('#fNetBox');
+  if (netBox) {
+    netBox.classList.toggle('online', Net.status === 'online');
+    netBox.classList.toggle('connecting', Net.status === 'connecting');
+  }
+  setTxt('fNetStatus', Net.status === 'online' ? 'Сервер онлайн' : (Net.status === 'connecting' ? 'Подключение к серверу…' : 'Сервер недоступен · локальный режим'));
+  setTxt('fNetUrl', Net.url);
+  $$('#friendFilters button').forEach(b => b.classList.toggle('active', b.dataset.filter === FRIEND_FILTER));
+
+  const q = FRIEND_SEARCH.trim().toLowerCase();
+  let rows = players.filter(p => {
+    if (FRIEND_FILTER === 'playing' && p.status !== 'playing') return false;
+    if (FRIEND_FILTER === 'lobby' && p.status === 'playing') return false;
+    if (q && !(String(p.name || '') + ' ' + String(p.clan || '')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  rows.sort((a, b) => {
+    const sa = a.id === Net.id ? 2 : (a.status === 'playing' ? 0 : 1);
+    const sb = b.id === Net.id ? 2 : (b.status === 'playing' ? 0 : 1);
+    return sa - sb;
+  });
+
+  if (Net.status !== 'online') {
+    listEl.innerHTML = '<div class="friend-empty" style="grid-column:1/-1">Онлайн-сервер не подключён. Запустите <b>node server.js</b> в папке игры или укажите адрес сервера во вкладке «Настройки» — здесь появятся живые игроки, их карты и кнопка «В матч».</div>';
+  } else if (!rows.length) {
+    listEl.innerHTML = '<div class="friend-empty" style="grid-column:1/-1">' + (players.length <= 1 ? 'В сети пока только вы. Отправьте другу ссылку на игру или запустите сервер у себя — игроки появятся здесь автоматически.' : 'По фильтру никого не найдено. Измените запрос или фильтр.') + '</div>';
+  } else {
+    listEl.innerHTML = rows.map(p => playerRow(p)).join('');
+  }
+
+  /* мои друзья */
+  const localWrap = $('#localFriendsList');
+  const localCount = $('#localFriendsCount');
+  if (localWrap) {
+    const onMap = onlineMap();
+    localCount.textContent = SAVE.friends.length + ' чел.';
+    if (!SAVE.friends.length) {
+      localWrap.innerHTML = '<div class="friend-empty">Список друзей пуст. Добавьте ник — и увидите, когда друг зайдёт в игру.</div>';
+    } else {
+      localWrap.innerHTML = SAVE.friends.map(f => {
+        const onlineP = onMap.get(String(f.n).toLowerCase());
+        if (onlineP) return playerRow(onlineP, { showRemove: true });
+        return '<div class="player-card">' +
+          '<div class="p-ava">' + esc(initialOf(f.n)) + '</div>' +
+          '<div class="p-info"><b>' + esc(f.n) + '</b><span>не в сети</span></div>' +
+          '<div class="p-actions"><button class="mini-btn" type="button" data-fremove="' + escAttr(f.n) + '">Убрать</button></div></div>';
+      }).join('');
+    }
+  }
+  renderLobbyChat();
+}
+
+function renderLobbyChat() {
+  const log = $('#lobbyChat'); if (!log) return;
+  const chat = Net.chat || [];
+  if (!chat.length) {
+    log.innerHTML = '<div class="chat-empty">' + (Net.status === 'online' ? 'Сообщений пока нет. Напишите первым — например, позовите кого-нибудь в матч.' : 'Чат доступен при подключении к онлайн-серверу.') + '</div>';
+    return;
+  }
+  log.innerHTML = chat.map(m => {
+    const d = new Date(m.at || Date.now());
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return '<div class="chat-msg"><b>' + (m.clan ? '[' + esc(m.clan) + '] ' : '') + esc(m.name || 'Игрок') + ':</b> ' + esc(m.text) + '<time>' + hm + '</time></div>';
+  }).join('');
+  log.scrollTop = log.scrollHeight;
+}
+
+function joinPlayer(id) {
+  const p = (Net.players || []).find(x => String(x.id) === String(id));
+  if (!p) { toast('Игрок уже не в сети', 2200, 'bad'); return; }
+  if (p.status === 'playing' && MAPS[p.map]) {
+    SAVE.map = p.map; saveNow();
+    closeHub();
+    Game.play('online', p.map);
+  } else invitePlayer(id);
+}
+
+function invitePlayer(id) {
+  const p = (Net.players || []).find(x => String(x.id) === String(id));
+  if (!p) { toast('Игрок уже не в сети', 2200, 'bad'); return; }
+  if (Net.status !== 'online') { toast('Чат доступен только онлайн', 2200, 'bad'); return; }
+  const map = MAPS[SAVE.map] || MAPS.core;
+  const ok = Net.send({ t: 'chat', text: '@' + p.name + ', го в онлайн-бой на карте «' + map.name + '»!' });
+  toast(ok ? 'Приглашение отправлено: ' + p.name : 'Не удалось отправить приглашение', 2400, ok ? 'ok' : 'bad');
+}
+
+function addLocalFriend(rawName) {
+  const name = String(rawName || '').replace(/[<>]/g, '').trim().slice(0, 16);
+  if (name.length < 2) { toast('Введите ник (минимум 2 символа)', 2200, 'bad'); return; }
+  if (SAVE.friends.some(f => String(f.n).toLowerCase() === name.toLowerCase())) { toast('Этот игрок уже в списке друзей', 2200); return; }
+  if (name.toLowerCase() === String(SAVE.name || '').toLowerCase()) { toast('Нельзя добавить самого себя', 2200, 'bad'); return; }
+  if (SAVE.friends.length >= 30) { toast('Список друзей заполнен (30)', 2200, 'bad'); return; }
+  SAVE.friends.push({ n: name }); saveNow();
+  renderLobbyFriends();
+  if (HUB_TAB === 'friends') refreshFriendsHub();
+  toast('Добавлено в друзья: ' + name, 2400, 'ok');
+}
+
+function removeLocalFriend(name) {
+  SAVE.friends = SAVE.friends.filter(f => String(f.n).toLowerCase() !== String(name).toLowerCase());
+  saveNow(); renderLobbyFriends();
+  if (HUB_TAB === 'friends') refreshFriendsHub();
+  toast('Удалено из друзей: ' + name, 2200);
+}
+
+function sendLobbyChatFromUi() {
+  const inp = $('#lobbyChatInput'); if (!inp) return;
+  const text = inp.value.trim().slice(0, 160);
+  if (!text) return;
+  if (Net.status !== 'online') { toast('Чат доступен при подключении к серверу', 2400, 'bad'); return; }
+  if (Net.send({ t: 'chat', text })) inp.value = '';
+  else toast('Не удалось отправить сообщение', 2400, 'bad');
+}
+
+/* =========================================================
+   ВКЛАДКА «НАСТРОЙКА ИГРЫ»
+   ========================================================= */
+function renderSettingsHub() {
+  const s = SAVE.settings;
+  return '<div class="hub-page settings-page">' +
+    '<div class="settings-grid">' +
+      '<section class="card settings-card"><h3><i>◎</i>Управление</h3>' +
+        '<div class="set-row"><div class="set-label"><b>Чувствительность мыши</b><span>Курсор скрывается в бою, обзор — движением мыши влево-вправо и вверх-вниз</span></div><div class="set-ctrl"><input type="range" id="setSens" min="0.3" max="3" step="0.05" value="' + s.sens + '"><span class="val" id="vSens">' + (+s.sens).toFixed(2) + '</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Угол обзора (FOV)</b><span>Больше значение — шире обзор по сторонам</span></div><div class="set-ctrl"><input type="range" id="setFov" min="65" max="115" step="1" value="' + s.fov + '"><span class="val" id="vFov">' + s.fov + '°</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Инверсия мыши по Y</b><span>Поменять вертикальное направление обзора</span></div><div class="set-ctrl"><button type="button" class="toggle' + (s.invert ? ' on' : '') + '" id="setInv" data-toggle="invert" aria-label="Инверсия мыши"></button></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Прицеливание</b><span>Удерживайте ПКМ — прицел приближается, разброс меньше</span></div><div class="set-ctrl"><span class="val">ПКМ</span></div></div>' +
+      '</section>' +
+      '<section class="card settings-card"><h3><i>▣</i>Графика и звук</h3>' +
+        '<div class="set-row"><div class="set-label"><b>Качество графики</b><span>Чёткость картинки и нагрузка на устройство</span></div><div class="set-ctrl"><div class="seg" id="setQuality">' +
+          ['low', 'medium', 'high'].map(q => '<button type="button" data-quality="' + q + '" class="' + (s.quality === q ? 'active' : '') + '">' + QUALITY_LABELS[q] + '</button>').join('') +
+        '</div></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Громкость</b><span>Выстрелы, попадания и звуки интерфейса</span></div><div class="set-ctrl"><input type="range" id="setVol" min="0" max="100" step="1" value="' + s.volume + '"><span class="val" id="vVol">' + s.volume + '%</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Счётчик FPS</b><span>Показывать частоту кадров в лобби</span></div><div class="set-ctrl"><button type="button" class="toggle' + (s.showFps ? ' on' : '') + '" id="setFps" data-toggle="showFps" aria-label="Счётчик FPS"></button></div></div>' +
+      '</section>' +
+      '<section class="card settings-card"><h3><i>⇄</i>Сеть и онлайн</h3>' +
+        '<div class="net-status-box" id="netSettingsBox"><i></i><span id="netSettingsText">…</span><small id="netSettingsUrl"></small></div>' +
+        '<div class="field"><label for="setServer">Адрес сервера (необязательно)</label><input class="text-field" id="setServer" maxlength="200" value="' + escAttr(s.serverUrl || '') + '" placeholder="ws://localhost:8080/ws или https://ваш-сервер" autocomplete="off" spellcheck="false"></div>' +
+        '<p class="hint-text">Пусто — автоматически: текущий сайт, а для локального файла <b>ws://localhost:8080/ws</b>. Для игры с друзьями через интернет разверните <b>server.js</b> на хостинге и укажите его адрес (https://… → wss://…/ws).</p>' +
+        '<div class="net-buttons"><button class="primary" id="netApply" type="button">Сохранить и подключиться</button><button class="secondary" id="netCopy" type="button">Скопировать адрес</button></div>' +
+      '</section>' +
+      '<section class="card settings-card"><h3><i>⚑</i>Аккаунт</h3>' +
+        '<div class="danger-zone"><p>Сброс удалит монеты, скины, клан, статистику и друзей. Настройки управления, графики и сервера сохранятся.</p><button class="danger-btn" id="resetProgress" type="button">Сбросить прогресс</button></div>' +
+      '</section>' +
+    '</div>' +
+    '<p class="hint-text">Настройки сохраняются автоматически. На Android управление сенсорное: левый джойстик — движение, свайп по экрану — обзор, кнопки справа — огонь, прицел, прыжок, перезарядка и присед.</p>' +
+  '</div>';
+}
+
+function refreshNetStatusBox() {
+  if (HUB_TAB !== 'settings') return;
+  const box = $('#netSettingsBox'); if (!box) return;
+  box.classList.toggle('online', Net.status === 'online');
+  box.classList.toggle('connecting', Net.status === 'connecting');
+  const txt = $('#netSettingsText'), url = $('#netSettingsUrl');
+  if (txt) txt.textContent = Net.status === 'online' ? 'Сервер онлайн · игроков: ' + Net.online : (Net.status === 'connecting' ? 'Подключение к серверу…' : 'Сервер недоступен · локальный режим');
+  if (url) url.textContent = Net.url;
+}
+
+function toggleSetting(key, btn) {
+  if (!['invert', 'showFps'].includes(key)) return;
+  SAVE.settings[key] = !SAVE.settings[key];
+  saveNow();
+  if (btn) btn.classList.toggle('on', SAVE.settings[key]);
+  if (key === 'showFps') { const el = $('#sceneFps'); if (el) el.style.display = SAVE.settings.showFps ? '' : 'none'; }
+  Sound.ui();
+}
+
+function setQuality(q) {
+  if (!QUALITY_LABELS[q]) return;
+  SAVE.settings.quality = q; saveNow();
+  $$('#setQuality button').forEach(b => b.classList.toggle('active', b.dataset.quality === q));
+  LobbyScene.renderer.resize(); Sound.ui();
+}
+
+function applyServerSettings() {
+  const inp = $('#setServer');
+  if (inp) { SAVE.settings.serverUrl = inp.value.trim(); saveNow(); }
+  Net.reconnect();
+  refreshNetStatusBox();
+  toast('Подключаюсь к серверу: ' + Net.url, 2600);
+}
+
+function confirmReset() {
+  openModal('Сбросить прогресс?', '<p>Будут удалены монеты, купленные скины, клан, статистика, ежедневная серия и список друзей. Это действие нельзя отменить.</p>' +
+    '<div class="modal-actions"><button class="secondary" id="modalCancel" type="button">Отмена</button><button class="danger-btn" id="modalConfirmReset" type="button">Сбросить</button></div>');
+  const cancel = $('#modalCancel'), ok = $('#modalConfirmReset');
+  if (cancel) cancel.addEventListener('click', closeModal);
+  if (ok) ok.addEventListener('click', () => {
+    const keep = { ...SAVE.settings };
+    SAVE = JSON.parse(JSON.stringify(DEFAULT_SAVE));
+    SAVE.settings = keep;
+    saveNow(); closeModal();
+    Net.refreshHello();
+    renderProfile(); renderMaps(); renderDaily(); renderLobbyFriends(); applyModeUI(); updatePlaySub();
+    if (HUB_TAB) renderHub();
+    toast('Прогресс сброшен', 2400, 'ok');
+  });
+}
+
+/* =========================================================
+   ВКЛАДКА «МАГАЗИН»
+   ========================================================= */
+function renderShopHub() {
+  const cards = SHOP_ORDER.map(id => {
+    const sk = SKINS[id];
+    const own = SAVE.owned.includes(id), eq = SAVE.equipped === id;
+    const action = own
+      ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-shop-equip="' + id + '">Экипировать</button>')
+      : '<button type="button" data-buy="' + id + '">Купить ◆ ' + sk.price + '</button>';
+    return '<div class="shop-card">' +
+      '<div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.hi + ')"></div>' +
+      '<h4>' + esc(sk.name) + '</h4><small class="' + rarityClass(sk) + '">' + esc(sk.rarityName) + ' · скин S3-ШТУРМ</small>' +
+      '<p class="hint-text" style="margin-top:4px">Урон ' + sk.stats[0] + ' · Скорострельность ' + sk.stats[1] + ' · Точность ' + sk.stats[2] + ' · Контроль ' + sk.stats[3] + '</p>' +
+      '<div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + sk.price) + '</b>' + action + '</div></div>';
+  }).join('');
+  return '<div class="hub-page shop-page">' +
+    '<section class="card shop-hero">' +
+      '<div><span class="eyebrow">МАГАЗИН · СЕЗОН 2</span><h2>Скины S3-ШТУРМ</h2><p>Семь расцветок штурмовой винтовки. Покупка сразу экипирует скин; монеты начисляются за убийства, победы и ежедневный вход.</p></div>' +
+      '<div class="shop-wallet">◆ <span>' + SAVE.coins + '</span></div>' +
+    '</section>' +
+    '<div class="shop-grid">' + cards + '</div>' +
+  '</div>';
+}
+
+/* =========================================================
+   ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ВКЛАДОК
+   ========================================================= */
+function bindHubEvents() {
+  const body = $('#hubBody');
+
+  body.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.skin) { INV_SELECTED = t.dataset.skin; Sound.ui(); renderHub(); return; }
+    if (t.dataset.hubGo) { switchHub(t.dataset.hubGo); return; }
+    if (t.dataset.emblem) {
+      CLAN_DRAFT.emblem = t.dataset.emblem; Sound.ui();
+      $$('.emblem-opt', body).forEach(b => b.classList.toggle('active', b.dataset.emblem === CLAN_DRAFT.emblem));
+      updateClanPreviewDom(); return;
+    }
+    if (t.dataset.clanColor) {
+      CLAN_DRAFT.color = t.dataset.clanColor; Sound.ui();
+      $$('.color-opt', body).forEach(b => b.classList.toggle('active', b.dataset.clanColor === CLAN_DRAFT.color));
+      updateClanPreviewDom(); return;
+    }
+    if (t.dataset.filter) { FRIEND_FILTER = t.dataset.filter; Sound.ui(); refreshFriendsHub(); return; }
+    if (t.dataset.fjoin) { joinPlayer(t.dataset.fjoin); return; }
+    if (t.dataset.finvite) { invitePlayer(t.dataset.finvite); return; }
+    if (t.dataset.fadd) { addLocalFriend(t.dataset.fadd); return; }
+    if (t.dataset.fremove) { removeLocalFriend(t.dataset.fremove); return; }
+    if (t.dataset.buy) { buySkin(t.dataset.buy); return; }
+    if (t.dataset.shopEquip) { equipSkin(t.dataset.shopEquip); return; }
+    if (t.dataset.quality) { setQuality(t.dataset.quality); return; }
+    if (t.dataset.toggle) { toggleSetting(t.dataset.toggle, t); return; }
+    switch (t.id) {
+      case 'invEquipBtn': equipSkin(INV_SELECTED); break;
+      case 'invBuyBtn': buySkin(INV_SELECTED); break;
+      case 'clanSave': saveClan(); break;
+      case 'clanCopy': copyClanInvite(); break;
+      case 'clanReset': resetClanDraft(); break;
+      case 'friendAddBtn': { const inp = $('#friendAddInput'); addLocalFriend(inp ? inp.value : ''); if (inp) inp.value = ''; break; }
+      case 'lobbyChatSend': sendLobbyChatFromUi(); break;
+      case 'friendsRefreshBtn': refreshFriendsHub(); toast('Список игроков обновлён', 1800); break;
+      case 'netApply': applyServerSettings(); break;
+      case 'netCopy': { copyText(Net.url).then(ok => toast(ok ? 'Адрес сервера скопирован' : 'Не удалось скопировать адрес', 2200, ok ? 'ok' : 'bad')); break; }
+      case 'resetProgress': confirmReset(); break;
+    }
+  });
+
+  body.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'setSens') {
+      SAVE.settings.sens = clamp(+t.value || 1, 0.3, 3); saveNow();
+      const v = $('#vSens'); if (v) v.textContent = (+SAVE.settings.sens).toFixed(2);
+    } else if (t.id === 'setFov') {
+      SAVE.settings.fov = clamp(+t.value || 88, 65, 115); saveNow();
+      const v = $('#vFov'); if (v) v.textContent = SAVE.settings.fov + '°';
+    } else if (t.id === 'setVol') {
+      SAVE.settings.volume = clamp(+t.value || 0, 0, 100); saveNow(); Sound.volume(SAVE.settings.volume);
+      const v = $('#vVol'); if (v) v.textContent = SAVE.settings.volume + '%';
+    } else if (t.id === 'setServer') {
+      SAVE.settings.serverUrl = String(t.value || '').trim().slice(0, 200); saveNow();
+    } else if (t.id === 'friendSearch') {
+      FRIEND_SEARCH = t.value || ''; refreshFriendsHub();
+    } else if (t.id === 'clanName' || t.id === 'clanTag' || t.id === 'clanMotto') {
+      if (t.id === 'clanTag') {
+        const pos = t.selectionStart;
+        t.value = t.value.toUpperCase().replace(/[^A-ZА-ЯЁ0-9]/g, '').slice(0, 5);
+        try { t.setSelectionRange(pos, pos); } catch (err) {}
+      }
+      readClanInputs(); updateClanPreviewDom();
+    }
+  });
+
+  body.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'friendAddInput') { e.preventDefault(); const inp = e.target; addLocalFriend(inp.value); inp.value = ''; }
+    else if (e.target.id === 'lobbyChatInput') { e.preventDefault(); sendLobbyChatFromUi(); }
+    else if (e.target.id === 'setServer') { e.preventDefault(); applyServerSettings(); }
+  });
+}
+
+/* =========================================================
+   ЗАПУСК
+   ========================================================= */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
+
+function boot() {
+  renderProfile();
+  renderLobbyFriends();
+  renderMaps();
+  renderDaily();
+  applyModeUI();
+  $('#sceneFps').style.display = SAVE.settings.showFps ? '' : 'none';
+
+  LobbyScene.start();
+  Game.bindUI();
+  Net.onUi(onNetUi);
+  Net.start();
+  updateNetBadges();
+  bindHubEvents();
+  registerServiceWorker();
+
+  $('#playerName').addEventListener('input', e => {
+    const clean = e.target.value.replace(/[<>]/g, '').slice(0, 16).trim();
+    SAVE.name = clean || 'Игрок';
+    saveNow();
+    clearTimeout(nameHelloTimer);
+    nameHelloTimer = setTimeout(() => { Net.refreshHello(); }, 650);
+  });
+  $('#playerName').addEventListener('blur', e => { e.target.value = SAVE.name; });
+
+  $$('.nav-btn[data-hub]').forEach(btn => btn.addEventListener('click', () => openHub(btn.dataset.hub)));
+  $$('#hubTabs button').forEach(btn => btn.addEventListener('click', () => switchHub(btn.dataset.hub)));
+  $('#hubClose').addEventListener('click', closeHub);
+  $('#btnOpenFriends').addEventListener('click', () => openHub('friends'));
+  $('#netPill').addEventListener('click', () => openHub('friends'));
+
+  $('#modalClose').addEventListener('click', closeModal);
+  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+  $('#btnDaily').addEventListener('click', claimDaily);
+
+  $$('#modeSwitch button').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+
+  $('#btnPlay').addEventListener('click', () => {
+    Sound.resume(); Sound.ui();
+    Game.play(SAVE.mode, SAVE.map);
+  });
+
+  window.addEventListener('resize', () => { LobbyScene.renderer.resize(); if (Game.renderer) Game.renderer.resize(); });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
