@@ -47,7 +47,7 @@
         <div class="mini-stat"><span>Ваш ранг</span><b id="sideRank">Новобранец</b></div>
         <div class="mini-stat"><span>Побед</span><b id="sideWins">0</b></div>
         <div class="mini-stat"><span>Клан</span><b id="sideClan">—</b></div>
-        <div class="version">v2.0 · REMASTER · 2026</div>
+        <div class="version">v2.3 · WINTER UPDATE · 2026</div>
       </div>
     </aside>
 
@@ -79,10 +79,11 @@
             <div class="xp-bar"><i id="xpBar"></i></div>
           </div>
         </div>
-        <div class="wallet">
-          <div class="wallet-item"><span class="w-ico gold">◆</span><div><i>Монеты</i><b id="coins">0</b></div></div>
-          <div class="wallet-item"><span class="w-ico blue">✦</span><div><i>Убийств</i><b id="statKills">0</b></div></div>
-          <div class="wallet-item"><span class="w-ico red">✕</span><div><i>Точность</i><b id="statAcc">0%</b></div></div>
+        <div class="wallet" style="grid-template-columns:repeat(4,1fr)">
+          <div class="wallet-item"><span class="w-ico gold">◆</span><div><i>Серебро</i><b id="coins">0</b></div></div>
+          <div class="wallet-item"><span class="w-ico blue">★</span><div><i>Голда</i><b id="gold">0</b></div></div>
+          <div class="wallet-item"><span class="w-ico red">✦</span><div><i>Убийств</i><b id="statKills">0</b></div></div>
+          <div class="wallet-item"><span class="w-ico blue">✕</span><div><i>Точность</i><b id="statAcc">0%</b></div></div>
         </div>
       </div>
 
@@ -100,7 +101,7 @@
       <canvas id="sceneCanvas"></canvas>
       <div class="stage-vignette"></div>
       <div class="stage-top">
-        <div class="stage-badge">Сезон 2 · «Стальной рассвет: Ремастер»</div>
+        <div class="stage-badge">Сезон 3 · «Зимний рубеж» · Большие карты</div>
         <div class="stage-top-right">
           <button class="net-pill" id="netPill" title="Открыть вкладку друзей"><i></i><span id="netPillText">подключение…</span></button>
           <div class="stage-fps" id="sceneFps">—</div>
@@ -124,17 +125,17 @@
 
     <aside class="right-col">
       <div class="panel news-panel">
-        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.0</span></div>
+        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.3</span></div>
         <div class="news-list">
           <article class="news-item">
-            <div class="news-tag hot">Ремастер</div>
-            <h3>Большое обновление 2.0</h3>
-            <p>Новые полноэкранные вкладки, клан-профиль, друзья онлайн, реальные пули-снаряды и плавное управление мышью.</p>
+            <div class="news-tag hot">Зима</div>
+            <h3>Зимнее обновление 2.3</h3>
+            <p>Снежная сцена, герой в центре лобби, большие карты 64–72 м, 3D-оружие и руки от первого лица, 3D-игроки и новые ножи.</p>
           </article>
           <article class="news-item">
-            <div class="news-tag">Онлайн</div>
-            <h3>Играйте вместе</h3>
-            <p>Свободная перестрелка до 20 убийств. Пригласите друга или присоединитесь к игроку из вкладки «Друзья».</p>
+            <div class="news-tag">Валюта</div>
+            <h3>Голда и серебро</h3>
+            <p>Серебро даётся за убийства и победы, голда — донатная валюта. За голду покупаются скины ножей: кухонный, дамаск, бабочка и керамбит.</p>
           </article>
         </div>
       </div>

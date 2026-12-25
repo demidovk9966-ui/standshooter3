@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /* =========================================================
    СТАНДШУТЕР 3 — лобби-сцена и игровой движок
@@ -11,33 +11,206 @@ function isTouchPreferred() {
   } catch (e) { return false; }
 }
 
-/* ---------- 3D-превью в лобби ---------- */
+/* ---------- 3D-герой (используется в лобби и в бою) ---------- */
+function drawHero3D(r, x, y, z, yaw, opts) {
+  opts = opts || {};
+  const skin = SKINS[opts.skin] || SKINS.ash;
+  let ar, ag, ab;
+  if (opts.team === 'ct') { ar = 0.20; ag = 0.78; ab = 0.98; }
+  else if (opts.team === 't') { ar = 0.98; ag = 0.32; ab = 0.16; }
+  else { const c = hexToRgb(skin.c2).map(v => v / 255); ar = c[0]; ag = c[1]; ab = c[2]; }
+  const flash = !!opts.flash;
+  const cr = opts.crouch ? 0.72 : 1;
+  const sc = opts.scale || 1;
+  const body = flash ? [1, 0.72, 0.5] : [0.19, 0.24, 0.33];
+  const dark = flash ? [0.82, 0.48, 0.3] : [0.10, 0.13, 0.19];
+  const vest = flash ? [1, 0.8, 0.62] : [0.27, 0.33, 0.43];
+  const accent = flash ? [1, 0.92, 0.75] : [ar, ag, ab];
+  const skinCol = flash ? [1, 0.88, 0.76] : [0.66, 0.50, 0.40];
+  const glove = flash ? [1, 0.85, 0.7] : [0.08, 0.10, 0.13];
+  const scarf = opts.winter ? [0.78, 0.16, 0.18] : [0.32, 0.16, 0.10];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const bob = opts.anim ? Math.sin(opts.anim) * 0.015 : 0;
+  const S = (v) => v * sc;
+  const P = (lx, ly, lz) => [x + (cy * lx + sy * lz) * sc, y + ly * sc, z + (-sy * lx + cy * lz) * sc];
+
+  // Ноги: бедро, голень, ботинок
+  const stride = opts.walk ? Math.sin(opts.walk) * 0.12 : 0;
+  for (const side of [-1, 1]) {
+    const fx = side * 0.17, off = side * stride;
+    let p = P(fx, 0.79 * cr, off);
+    r.boxRot(p[0], p[1], p[2], S(0.23), S(0.43 * cr), S(0.25), [0.15, 0.19, 0.27], 0, yaw, 0, 0);
+    p = P(fx, 0.39 * cr, off * 0.4);
+    r.boxRot(p[0], p[1], p[2], S(0.21), S(0.42 * cr), S(0.23), dark, 0, yaw, 0, 0);
+    p = P(fx, 0.09 * cr, off * 0.3 + 0.08);
+    r.boxRot(p[0], p[1], p[2], S(0.26), S(0.18), S(0.38), [0.06, 0.075, 0.10], 0, yaw, 0, 0);
+  }
+  // Таз, корпус, разгрузка, ремень
+  let p = P(0, 0.92 * cr + bob, 0);
+  r.boxRot(p[0], p[1], p[2], S(0.56), S(0.20), S(0.33), dark, 0, yaw, 0, 0);
+  p = P(0, 1.20 * cr + bob, 0);
+  r.boxRot(p[0], p[1], p[2], S(0.64), S(0.56 * cr), S(0.37), body, 0, yaw, 0, 0);
+  p = P(0, 1.26 * cr + bob, 0.015);
+  r.boxRot(p[0], p[1], p[2], S(0.69), S(0.40 * cr), S(0.43), vest, 0, yaw, 0, 0);
+  p = P(0, 1.10 * cr + bob, 0.015);
+  r.boxRot(p[0], p[1], p[2], S(0.70), S(0.075), S(0.44), accent, 0, yaw, 0, 0.25);
+  // Покет-подсумки
+  for (const bx of [-0.22, 0.0, 0.22]) {
+    p = P(bx, 1.30 * cr + bob, 0.23);
+    r.boxRot(p[0], p[1], p[2], S(0.16), S(0.15 * cr), S(0.06), [0.14, 0.17, 0.23], 0, yaw, 0, 0);
+  }
+  // Шея и голова
+  p = P(0, 1.54 * cr + bob, 0);
+  r.boxRot(p[0], p[1], p[2], S(0.18), S(0.12), S(0.18), skinCol, 0, yaw, 0, 0);
+  p = P(0, 1.69 * cr + bob, 0);
+  r.boxRot(p[0], p[1], p[2], S(0.28), S(0.27), S(0.28), skinCol, 0, yaw, 0, 0);
+  // Зимняя шапка/шлем и визор
+  p = P(0, 1.81 * cr + bob, 0);
+  r.boxRot(p[0], p[1], p[2], S(0.34), S(0.16), S(0.34), opts.winter ? [0.16, 0.20, 0.28] : dark, 0, yaw, 0, 0);
+  if (opts.winter) {
+    p = P(0, 1.90 * cr + bob, 0);
+    r.boxRot(p[0], p[1], p[2], S(0.13), S(0.10), S(0.13), [0.86, 0.9, 0.96], 0, yaw, 0, 0.15);
+  }
+  p = P(0, 1.69 * cr + bob, 0.145);
+  r.boxRot(p[0], p[1], p[2], S(0.25), S(0.095), S(0.05), [0.08, 0.13, 0.19], 0, yaw, 0, 0.25);
+  // Шарф (зимний)
+  p = P(0, 1.48 * cr + bob, 0.04);
+  r.boxRot(p[0], p[1], p[2], S(0.36), S(0.11), S(0.36), scarf, 0, yaw, 0, 0);
+  p = P(0.19, 1.30 * cr + bob, 0.16);
+  r.boxRot(p[0], p[1], p[2], S(0.11), S(0.34), S(0.09), scarf, 0.1, yaw, 0, 0);
+  // Руки: плечо, предплечье, кисть
+  const armSwing = opts.walk ? Math.sin(opts.walk) * 0.16 : 0;
+  for (const side of [-1, 1]) {
+    const ax = side * 0.42, sw = side * armSwing;
+    p = P(ax, 1.37 * cr + bob, sw * 0.4);
+    r.boxRot(p[0], p[1], p[2], S(0.19), S(0.34), S(0.21), body, sw * 0.5, yaw, side * 0.12, 0);
+    p = P(ax + side * 0.03, 1.10 * cr + bob, sw * 0.8 + 0.12);
+    r.boxRot(p[0], p[1], p[2], S(0.16), S(0.32), S(0.18), glove, sw * 0.8, yaw, side * 0.08, 0);
+  }
+  // Оружие в руках: винтовка/пистолет/нож
+  const wid = opts.weapon || 'rifle';
+  const wp = P(0.27, 1.15 * cr + bob, 0.34);
+  if (wid === 'knife') {
+    const k = KNIVES[opts.knife] || KNIVES.kitchen_steel;
+    drawKnife3D(r, wp[0], wp[1], wp[2], yaw, k, 0, opts.anim || 0, 1);
+  } else if (wid === 'pistol') {
+    r.boxRot(wp[0], wp[1] + 0.06 * sc, wp[2] + 0.10 * sc, S(0.12), S(0.20), S(0.38), [0.12, 0.14, 0.18], 0, yaw, 0, 0);
+    r.boxRot(wp[0], wp[1] - 0.06 * sc, wp[2] + 0.03 * sc, S(0.11), S(0.22), S(0.14), [0.22, 0.26, 0.32], 0, yaw, 0.25, 0);
+  } else {
+    r.boxRot(wp[0], wp[1], wp[2] + 0.18 * sc, S(0.13), S(0.20), S(0.95), [0.13, 0.16, 0.21], 0, yaw, 0, 0);
+    r.boxRot(wp[0], wp[1] + 0.04 * sc, wp[2] + 0.62 * sc, S(0.055), S(0.075), S(0.54), [0.20, 0.24, 0.30], 0, yaw, 0, 0);
+    r.boxRot(wp[0], wp[1] - 0.13 * sc, wp[2] + 0.12 * sc, S(0.10), S(0.28), S(0.18), [0.22, 0.26, 0.33], 0, yaw, 0.16, 0);
+    r.boxRot(wp[0], wp[1] + 0.14 * sc, wp[2] + 0.30 * sc, S(0.075), S(0.075), S(0.30), [0.72, 0.32, 0.10], 0, yaw, 0, 0.15);
+  }
+  // Тень под ногами
+  r.boxRot(x, 0.015 * sc, z, S(1.05), S(0.03), S(1.05), [0.06, 0.09, 0.13], 0, yaw, 0, 0);
+}
+
+/* ---------- 3D-нож: кухонный, бабочка, керамбит ---------- */
+function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
+  const k = knife || KNIVES.kitchen_steel;
+  const s = scale || 1;
+  const c1 = hexToRgb(k.c1).map(v => v / 255);
+  const c2 = hexToRgb(k.c2).map(v => v / 255);
+  const grip = hexToRgb(k.grip).map(v => v / 255);
+  const steel = [0.72, 0.79, 0.88];
+  const edge = [0.92, 0.96, 1.0];
+  const sw = swing || 0;
+  if (k.type === 'butterfly') {
+    // Нож-бабочка: две рукояти и клинок вращаются вокруг кисти (анимация «вертушки»).
+    const a = spin * 2.7;
+    const p = [x, y, z];
+    r.boxRot(p[0], p[1], p[2], 0.055 * s, 0.36 * s, 0.075 * s, grip, 0, yaw, a, 0);
+    r.boxRot(p[0] + 0.06 * s * Math.cos(a), p[1] + 0.24 * s * Math.sin(a), p[2], 0.045 * s, 0.30 * s, 0.065 * s, c1, 0, yaw, a + 0.18, 0.12);
+    r.boxRot(p[0] - 0.045 * s * Math.sin(a), p[1] + 0.34 * s * Math.cos(a), p[2] - 0.03 * s, 0.07 * s, 0.34 * s, 0.045 * s, c2, 0, yaw, a + 0.12, 0.35);
+    r.boxRot(p[0] - 0.045 * s * Math.sin(a), p[1] + 0.38 * s * Math.cos(a), p[2] - 0.03 * s, 0.025 * s, 0.29 * s, 0.035 * s, edge, 0, yaw, a + 0.12, 0.5);
+  } else if (k.type === 'karambit') {
+    r.boxRot(x, y - 0.02 * s, z, 0.07 * s, 0.28 * s, 0.085 * s, grip, 0.15 + sw * 0.9, yaw, 0.25, 0);
+    r.boxRot(x, y - 0.20 * s, z + 0.05 * s, 0.11 * s, 0.045 * s, 0.10 * s, c1, 0, yaw, 0.25, 0.1);
+    r.boxRot(x - 0.02 * s, y + 0.17 * s, z + 0.01 * s, 0.075 * s, 0.27 * s, 0.065 * s, c2, 0.55 + sw, yaw, 0.38, 0.35);
+    r.boxRot(x - 0.05 * s, y + 0.30 * s, z - 0.04 * s, 0.07 * s, 0.20 * s, 0.05 * s, edge, 1.12 + sw, yaw, 0.2, 0.55);
+    // Кольцо на рукояти
+    for (const q of [-1, 1]) {
+      r.boxRot(x + q * 0.055 * s, y - 0.24 * s, z + 0.05 * s, 0.035 * s, 0.11 * s, 0.035 * s, c1, 0, yaw, 0, 0.15);
+      r.boxRot(x, y - 0.24 * s, z + 0.05 * s + q * 0.055 * s, 0.11 * s, 0.035 * s, 0.035 * s, c1, 0, yaw, 0, 0.15);
+    }
+  } else {
+    // Кухонный нож: прямая сталь, тёмная или дамасская рукоять.
+    r.boxRot(x, y - 0.02 * s, z, 0.075 * s, 0.25 * s, 0.09 * s, grip, 0.1 + sw * 0.9, yaw, 0.1, 0);
+    r.boxRot(x, y + 0.04 * s, z, 0.09 * s, 0.055 * s, 0.11 * s, c1, 0, yaw, 0.1, 0.15);
+    r.boxRot(x - 0.015 * s, y + 0.30 * s, z - 0.02 * s, 0.075 * s, 0.50 * s, 0.042 * s, steel, 0.12 + sw, yaw, 0.16, 0.3);
+    r.boxRot(x - 0.015 * s, y + 0.31 * s, z - 0.02 * s, 0.028 * s, 0.46 * s, 0.032 * s, edge, 0.12 + sw, yaw, 0.16, 0.55);
+    if (k.id === 'kitchen_damascus') {
+      for (let i = 0; i < 4; i++) r.boxRot(x - 0.015 * s, y + (0.14 + i * 0.105) * s, z - 0.02 * s, 0.07 * s, 0.016 * s, 0.045 * s, c2, 0.12 + sw, yaw, 0.16, 0.35);
+    }
+  }
+}
+
+/* ---------- Зимняя 3D-сцена лобби с игроком в центре ---------- */
 const LobbyScene = (() => {
   const canvas = $('#sceneCanvas');
-  const renderer = new Renderer(canvas, [0.05, 0.065, 0.095]);
+  const renderer = new Renderer(canvas, [0.075, 0.105, 0.155]);
   let running = false, t0 = performance.now(), fpsT = 0, frames = 0;
-  let map = buildMap(SAVE.map || 'core'), lastMapId = SAVE.map || 'core';
+
+  function drawSnow(r, now) {
+    for (let i = 0; i < 70; i++) {
+      const seed = i * 12.9898;
+      const x = ((Math.sin(seed) * 13.5 + 14) % 28) - 14;
+      const z = ((Math.cos(seed * 1.7) * 9 + 10) % 18) - 8;
+      const fall = ((now * 0.00035 * (0.5 + (i % 5) * 0.12) + i * 0.37) % 1);
+      const y = 7.2 - fall * 7.2;
+      const drift = Math.sin(now * 0.0006 + i) * 0.25;
+      const sz = 0.035 + (i % 3) * 0.018;
+      r.box(x + drift, y, z, sz, sz, sz, [0.88, 0.94, 1.0], 0, 0.35);
+    }
+  }
 
   function draw(now) {
     if (!running) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - t0) / 1000)); t0 = now;
-    if (SAVE.map !== lastMapId) {
-      lastMapId = SAVE.map;
-      map = buildMap(lastMapId);
-      renderer.setLook(map.meta);
-    }
     renderer.resize();
     if (renderer.ok) {
-      const ang = now * 0.00007 + 0.6;
-      const rad = map.size * 0.40;
-      const eye = [Math.sin(ang) * rad, 9.5, Math.cos(ang) * rad];
-      renderer.begin(eye, -ang, -0.29, 62);
-      drawFloor(renderer, map);
-      for (const b of map.boxes) renderer.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.color, 0, b.color === COL.accent ? 0.35 : 0);
-      drawDecor(renderer, map);
-      renderer.box(0, 1.35, 0, 1.2, 1.2, 1.2, COL.accent, ang, 0.45);
-      renderer.box(-3.8, 1.0, 1.5, 0.7, 2.0, 0.55, [0.32, 0.36, 0.44], 0.3, 0);
-      renderer.box(3.6, 1.0, -1.3, 0.7, 2.0, 0.55, [0.32, 0.36, 0.44], -0.5, 0);
+      const eye = [0, 2.45, 7.1];
+      renderer.begin(eye, 0, -0.155, 44);
+      // Снежная арена
+      for (let ix = -7; ix <= 7; ix++) {
+        for (let iz = -5; iz <= 5; iz++) {
+          const col = (ix + iz) % 2 ? [0.76, 0.84, 0.92] : [0.68, 0.78, 0.88];
+          renderer.box(ix * 3.2, -0.08, iz * 3.2 - 1.5, 3.2, 0.16, 3.2, col, 0, 0);
+        }
+      }
+      // Ледяной подиум под героем
+      renderer.box(0, 0.035, 0, 3.4, 0.07, 3.4, [0.82, 0.90, 0.99], 0, 0.12);
+      renderer.box(0, 0.085, 0, 2.7, 0.04, 2.7, [0.22, 0.55, 0.78], 0, 0.35);
+      // Задник: ледяные колонны, зимние ели, гирлянда
+      for (const side of [-1, 1]) {
+        renderer.box(side * 5.4, 2.1, -2.8, 0.9, 4.2, 0.9, [0.56, 0.69, 0.82], 0, 0);
+        renderer.box(side * 5.4, 4.3, -2.8, 1.25, 0.22, 1.25, [0.30, 0.72, 0.94], 0, 0.4);
+        for (const tz of [-6.5, -4.8]) {
+          const tx = side * (7.6 + (tz === -6.5 ? 0.7 : 0));
+          renderer.box(tx, 1.25, tz, 2.3, 2.5, 2.3, [0.10, 0.34, 0.24], 0.4, 0);
+          renderer.box(tx, 2.65, tz, 1.6, 1.5, 1.6, [0.14, 0.44, 0.30], 0.2, 0);
+          renderer.box(tx, 3.65, tz, 0.9, 1.0, 0.9, [0.20, 0.54, 0.38], 0, 0);
+          renderer.box(tx, 1.9, tz + 0.8, 0.6, 0.45, 0.7, [0.86, 0.92, 0.98], 0, 0.2);
+          renderer.box(tx, 3.15, tz + 0.55, 0.45, 0.35, 0.5, [0.90, 0.96, 1.0], 0, 0.25);
+        }
+      }
+      for (let i = -4; i <= 4; i++) {
+        const c = i % 2 ? [1.0, 0.50, 0.16] : [0.25, 0.80, 1.0];
+        renderer.box(i * 1.15, 4.45 + Math.sin(i * 1.3) * 0.2, -5.6, 0.18, 0.18, 0.18, c, 0, 0.85);
+      }
+      renderer.box(0, 3.9, -5.9, 11, 0.12, 0.12, [0.35, 0.42, 0.52], 0, 0.15);
+      // Сугробы
+      for (const [sx, sz, sw] of [[-3.6, 0.6, 1.5], [3.8, 0.2, 1.8], [-2.8, -3.0, 1.2], [2.9, -3.4, 1.4]]) {
+        renderer.box(sx, 0.22, sz, sw, 0.44, sw * 0.7, [0.86, 0.92, 0.98], 0.25, 0.08);
+      }
+      // Герой по центру, медленно поворачивается и держит выбранный нож
+      const yaw = 0.55 + Math.sin(now * 0.00035) * 0.28;
+      drawHero3D(renderer, 0, 0.11, 0, yaw, {
+        skin: SAVE.equipped, knife: SAVE.equippedKnife, weapon: 'knife', winter: true,
+        scale: 1.08, anim: now * 0.0022
+      });
+      drawSnow(renderer, now);
     }
     frames++; fpsT += dt;
     if (fpsT > 0.5) {
@@ -707,7 +880,7 @@ const Game = (() => {
           state.hitKill = 0.5; state.kills++;
           if (rp) { rp.alive = false; rp.deadT = 0; rp.hp = 0; }
           Sound.kill();
-          SAVE.kills++; SAVE.coins += coinBonus(25); addXpToSave(15); saveNow(); if (typeof renderProfile === 'function') renderProfile();
+          SAVE.kills++; SAVE.silver += coinBonus(25); addXpToSave(15); saveNow(); if (typeof renderProfile === 'function') renderProfile();
         } else { Sound.hit(); }
         if (Net.status === 'online') Net.send({ t: 'input', x: p.pos.x, z: p.pos.z, y: p.pos.y, yaw: aimAngles().yaw, pitch: aimAngles().pitch });
         break;
@@ -1086,10 +1259,9 @@ const Game = (() => {
     const acc = state.shots ? Math.round(state.hits / state.shots * 100) : 0;
     const baseCoins = state.kills * 10 + state.scoreCT * 60 + (won ? 150 : 40);
     const coins = coinBonus(baseCoins);
-    const crystals = 20 + 10 * state.scoreCT;
+    const crystals = 0;
     const gainedXp = addXpToSave(state.kills * 12 + state.scoreCT * 55 + (won ? 60 : 15));
-    SAVE.coins += coins;
-    SAVE.crystals = Math.max(0, (SAVE.crystals || 0) + crystals);
+    SAVE.silver += coins;
     SAVE.kills += state.kills; SAVE.shots += state.shots; SAVE.hits += state.hits;
     SAVE.wins += state.scoreCT;
     SAVE.bestRound = Math.max(SAVE.bestRound || 0, state.round);
@@ -1103,7 +1275,7 @@ const Game = (() => {
     if (mtitle) mtitle.textContent = won ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА ТЕРРОРИСТОВ';
     const mtext = $('#matchText');
     if (mtext) {
-      mtext.textContent = 'СЧЁТ ' + state.scoreCT + ' : ' + state.scoreT + ' · УБИТО: ' + state.kills + ' · ТОЧНОСТЬ: ' + acc + '% · +' + coins + ' ◆ · +' + crystals + ' ✦ · +' + gainedXp + ' XP';
+      mtext.textContent = 'СЧЁТ ' + state.scoreCT + ' : ' + state.scoreT + ' · УБИТО: ' + state.kills + ' · ТОЧНОСТЬ: ' + acc + '% · +' + coins + ' ◆ серебра · +' + gainedXp + ' XP';
     }
     $('#deathOverlay').classList.add('hidden');
     $('#lockHint').classList.add('hidden');
@@ -1610,9 +1782,9 @@ const Game = (() => {
     if (!info) return;
     drawFloor(renderer, map);
     for (const b of map.boxes) {
-      renderer.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.color, 0, b.color === COL.accent ? 0.22 : 0);
+      renderer.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.color, 0, 0);
       if (b.h > 2.8 && b.kind !== 'container' && b.kind !== 'wall') {
-        renderer.box(b.x, b.h + 0.07, b.z, b.w + 0.08, 0.12, b.d + 0.08, COL.accent, 0, 0.55);
+        renderer.box(b.x, b.h + 0.07, b.z, b.w + 0.08, 0.12, b.d + 0.08, COL.accent, 0, 0.35);
       }
     }
     drawDecor(renderer, map);
@@ -1647,41 +1819,83 @@ const Game = (() => {
     state.vpCache = renderer.VP;
     state.eyeCache = eye;
     state.W = info.W; state.H = info.H;
+    drawViewModel(fov);
+  }
+
+  /* ---------- 3D-оружие и руки от первого лица ---------- */
+  function drawViewModel(fov) {
+    const p = state.player; if (!p || !renderer.ok || state.mode === 'online') return;
+    if (!renderer.beginView(Math.max(45, (fov || 88) - 8 * state.adsT))) return;
+    const R = renderer;
+    const ads = state.adsT;
+    const move = Math.min(1, Math.hypot(p.vx, p.vz) / 5);
+    const t = performance.now();
+    const bobX = Math.sin(state.bob) * 0.018 * move;
+    const bobY = Math.abs(Math.cos(state.bob)) * 0.012 * move + Math.sin(t * 0.0017) * 0.004;
+    const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
+    const dip = reloadK > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 0.22 : 0;
+    const kick = state.kick;
+    const glove = [0.085, 0.10, 0.13];
+    const sleeve = [0.18, 0.23, 0.31];
+    const skinCol = [0.62, 0.47, 0.37];
+    const cx = (ads > 0.5 ? 0.02 : 0.24) + bobX * (1 - ads * 0.5);
+    const cy = -0.23 + bobY + dip - kick * 0.012;
+    const cz = -0.56 - ads * 0.05 + kick * 0.05;
+    const sk = SKINS[SAVE.equipped] || SKINS.ash;
+    const s1 = hexToRgb(sk.c1).map(v => v / 255), s2 = hexToRgb(sk.c2).map(v => v / 255), sh = hexToRgb(sk.hi).map(v => v / 255);
+    if (state.weapon === 'knife') {
+      const k = KNIVES[SAVE.equippedKnife] || KNIVES.kitchen_steel;
+      const sw = state.knifeSwing > 0 ? Math.sin((1 - state.knifeSwing / 0.32) * Math.PI) : 0;
+      const spin = k.type === 'butterfly' ? t * 0.0045 + (state.knifeSwing > 0 ? sw * 4.2 : 0) : 0;
+      // Правая рука и предплечье
+      R.boxRot(0.29 + bobX - sw * 0.10, -0.27 + bobY + dip, -0.46, 0.16, 0.18, 0.22, glove, 0, -0.22, -0.18, 0);
+      R.boxRot(0.39 + bobX - sw * 0.13, -0.42 + bobY + dip, -0.27, 0.17, 0.34, 0.19, sleeve, 0, -0.25, -0.35, 0);
+      R.boxRot(0.33 + bobX, -0.36 + bobY + dip, -0.39, 0.10, 0.24, 0.13, skinCol, 0, -0.2, -0.2, 0);
+      drawKnife3D(R, 0.29 + bobX - sw * 0.16, -0.11 + bobY + dip + sw * 0.12, -0.55 - sw * 0.12, 0.18 - sw * 0.9, k, sw, spin, 1.25);
+      return;
+    }
+    if (state.weapon === 'pistol') {
+      R.boxRot(cx, cy + 0.07, cz - 0.02, 0.11, 0.19, 0.42, [0.22, 0.26, 0.33], 0, -0.03 - kick * 0.03, 0, 0);
+      R.boxRot(cx, cy + 0.03, cz - 0.25, 0.075, 0.085, 0.22, [0.10, 0.12, 0.16], 0, 0, 0, 0);
+      R.boxRot(cx, cy - 0.08, cz + 0.06, 0.10, 0.27, 0.14, [0.15, 0.18, 0.24], 0, 0, 0.2, 0);
+      R.boxRot(cx, cy + 0.16, cz - 0.02, 0.115, 0.035, 0.24, s2, 0, 0, 0, 0.12);
+      R.boxRot(cx + 0.01, cy - 0.17, cz - 0.05, 0.17, 0.19, 0.21, glove, 0, 0, 0.18, 0);
+      R.boxRot(cx + 0.20, cy - 0.32, cz + 0.10, 0.18, 0.37, 0.20, sleeve, 0, 0.3, 0.35, 0);
+      R.boxRot(cx - 0.05, cy - 0.15, cz - 0.19, 0.15, 0.17, 0.22, glove, 0, -0.3, -0.2, 0);
+      R.boxRot(cx - 0.20, cy - 0.31, cz - 0.03, 0.17, 0.38, 0.19, sleeve, 0, -0.35, -0.45, 0);
+      if (state.muzzleFlash > 0) R.boxRot(cx, cy + 0.04, cz - 0.5, 0.16, 0.16, 0.16, [1, 0.72, 0.25], 0, 0, 0, 0.95);
+      return;
+    }
+    // Винтовка S3-AK: 3D-модель из корпуса, ствола, магазина, приклада и оптики + две руки
+    const gx = cx - 0.05, gy = cy + 0.03, gz = cz;
+    R.boxRot(gx, gy, gz, 0.105, 0.135, 0.48, s1, 0, -0.04 - kick * 0.02, 0, 0);
+    R.boxRot(gx + 0.005, gy + 0.035, gz - 0.04, 0.115, 0.055, 0.42, s2, 0, 0, 0, 0.06);
+    R.boxRot(gx - 0.005, gy + 0.085, gz - 0.10, 0.07, 0.065, 0.26, sh, 0, 0, 0, 0.1);
+    R.boxRot(gx, gy - 0.01, gz - 0.42, 0.062, 0.075, 0.42, [0.18, 0.22, 0.28], 0, 0, 0, 0);
+    R.boxRot(gx, gy + 0.055, gz - 0.30, 0.048, 0.05, 0.32, s2, 0, 0, 0, 0.12);
+    R.boxRot(gx, gy + 0.01, gz - 0.66, 0.05, 0.06, 0.12, [0.12, 0.14, 0.18], 0, 0, 0, 0);
+    R.boxRot(gx, gy - 0.14, gz - 0.04, 0.085, 0.26, 0.17, s1, 0.22, 0, 0, 0);
+    R.boxRot(gx, gy - 0.10, gz - 0.16, 0.08, 0.21, 0.16, s2, 0.32, 0, 0, 0.08);
+    R.boxRot(gx, gy - 0.02, gz + 0.27, 0.095, 0.16, 0.30, [0.12, 0.15, 0.20], 0, 0, 0, 0);
+    R.boxRot(gx, gy + 0.115, gz + 0.06, 0.06, 0.06, 0.28, [0.10, 0.12, 0.16], 0, 0, 0, 0);
+    R.boxRot(gx, gy + 0.155, gz - 0.02, 0.055, 0.06, 0.15, [0.28, 0.72, 0.95], 0, 0, 0, 0.35);
+    // Правая рука на рукояти, левая на цевье
+    R.boxRot(gx + 0.02, gy - 0.19, gz + 0.10, 0.16, 0.19, 0.20, glove, 0, 0, 0.1, 0);
+    R.boxRot(gx + 0.20, gy - 0.36, gz + 0.22, 0.18, 0.40, 0.20, sleeve, 0.1, 0.25, 0.35, 0);
+    R.boxRot(gx - 0.02, gy - 0.07, gz - 0.27, 0.17, 0.16, 0.25, glove, 0, 0.05, -0.15, 0);
+    R.boxRot(gx - 0.21, gy - 0.25, gz - 0.16, 0.17, 0.40, 0.20, sleeve, -0.1, -0.22, -0.4, 0);
+    if (state.muzzleFlash > 0) {
+      R.boxRot(gx, gy + 0.03, gz - 0.77, 0.18, 0.18, 0.22, [1.0, 0.70, 0.22], 0, 0, 0, 0.95);
+      R.boxRot(gx, gy + 0.03, gz - 0.89, 0.08, 0.08, 0.22, [1.0, 0.92, 0.70], 0, 0, 0, 1);
+    }
   }
 
   function drawCharacter(r, c, skinId, flash, isRemote) {
-    const skin = SKINS[skinId] || SKINS.ash;
-    let [ar, ag, ab] = hexToRgb(skin.c2).map(v => v / 255);
-    if (c.team === 'ct') { ar = 0.20; ag = 0.78; ab = 0.98; }
-    else if (c.team === 't') { ar = 0.98; ag = 0.32; ab = 0.16; }
-    const x = c.x, y = c.y || 0, z = c.z, yaw = c.yaw || 0, cr = c.crouch ? 0.72 : 1;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const body = flash ? [1, 0.72, 0.5] : [0.21, 0.25, 0.33];
-    const dark = flash ? [0.82, 0.48, 0.3] : [0.13, 0.16, 0.21];
-    const vest = flash ? [1, 0.8, 0.62] : [0.3, 0.35, 0.44];
-    const accent = flash ? [1, 0.92, 0.75] : [ar, ag, ab];
-    const skinCol = flash ? [1, 0.88, 0.76] : [0.62, 0.48, 0.38];
-    const s = 1;
-    /* ноги */
-    r.box(x + cy * 0.17, 0.42 * cr, z - sy * 0.17, 0.23, 0.84 * cr, 0.26, dark, yaw, 0);
-    r.box(x - cy * 0.17, 0.42 * cr, z + sy * 0.17, 0.23, 0.84 * cr, 0.26, dark, yaw, 0);
-    /* корпус и бронежилет */
-    r.box(x, (0.84 + 0.3) * cr, z, 0.66, 0.64 * cr, 0.4, body, yaw, 0);
-    r.box(x, (0.98 + 0.24) * cr, z, 0.7, 0.4 * cr, 0.46, vest, yaw, 0);
-    /* акцентная полоса */
-    r.box(x, (1.04 + 0.2) * cr, z, 0.72, 0.08, 0.48, accent, yaw, 0.35);
-    /* голова, шлем */
-    const headY = 1.63 * cr;
-    r.box(x, headY, z, 0.3, 0.28, 0.3, skinCol, yaw, 0);
-    r.box(x, headY + 0.13 * cr, z, 0.36, 0.15, 0.36, dark, yaw, 0);
-    r.box(x + sy * 0.17, headY + 0.04 * cr, z + cy * 0.17, 0.24, 0.1, 0.1, accent, yaw, 0.3);
-    /* руки и оружие */
-    r.box(x + sy * 0.48, 1.12 * cr, z + cy * 0.48, 0.15, 0.15, 0.82, [0.1, 0.12, 0.16], yaw, 0);
-    r.box(x + cy * 0.38 + sy * 0.22, 1.1 * cr, z - sy * 0.38 + cy * 0.22, 0.15, 0.48, 0.18, body, yaw, 0);
-    r.box(x - cy * 0.38 + sy * 0.3, 1.16 * cr, z + sy * 0.38 + cy * 0.3, 0.15, 0.44, 0.18, body, yaw, 0);
-    /* тень-подставка */
-    r.box(x, 0.015, z, 1.0, 0.03, 1.0, [0.05, 0.065, 0.09], yaw, 0);
-    if (isRemote && c.crouch) r.box(x, 0.05, z, 0.9, 0.04, 0.9, [0.05, 0.065, 0.09], yaw, 0);
+    const wid = c.weapon || (state.mode === 'bomb' ? 'pistol' : 'rifle');
+    drawHero3D(r, c.x, c.y || 0, c.z, c.yaw || 0, {
+      skin: skinId, team: c.team, flash: flash, crouch: !!c.crouch, weapon: wid,
+      knife: SAVE.equippedKnife, scale: 1, walk: c.walk || 0
+    });
   }
 
   function drawDeadCharacter(r, c, skinId) {
@@ -1847,7 +2061,18 @@ const Game = (() => {
     }
 
     /* оружие от первого лица */
-    drawWeapon(ctx, W, H);
+    if (!renderer.ok) drawWeapon(ctx, W, H); // 2D-фолбэк, если WebGL недоступен; в обычном режиме оружие и руки рисуются в 3D
+    // Зимний снег поверх HUD
+    const snowT = performance.now() * 0.00012;
+    ctx.save();
+    for (let i = 0; i < 45; i++) {
+      const sx = ((Math.sin(i * 17.13) * 0.5 + 0.5 + Math.sin(snowT * 0.7 + i) * 0.015) * W + W) % W;
+      const sy = ((i * 0.173 + snowT * (0.7 + (i % 4) * 0.12)) % 1) * H;
+      ctx.globalAlpha = 0.20 + (i % 3) * 0.09;
+      ctx.fillStyle = '#eaf6ff';
+      ctx.beginPath(); ctx.arc(sx, sy, 1 + (i % 3) * 0.8, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
 
     /* гильзы */
     for (const c of state.casings) {
@@ -2437,3 +2662,4 @@ window.SS3 = {
   get SAVE() { return SAVE; },
   SKINS, MAPS
 };
+

@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /* =========================================================
    СТАНДШУТЕР 3 — лобби и огромные вкладки (инвентарь, клан, друзья, настройки)
@@ -34,7 +34,8 @@ function renderProfile() {
   $('#sideRank').textContent = rankOf(s.level);
   $('#xpText').textContent = s.xp + ' / ' + need;
   $('#xpBar').style.width = clamp(s.xp / need * 100, 0, 100) + '%';
-  $('#coins').textContent = s.coins;
+  $('#coins').textContent = s.silver;
+  const goldEl = $('#gold'); if (goldEl) goldEl.textContent = s.gold;
   $('#statKills').textContent = s.kills;
   const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
   $('#statAcc').textContent = acc + '%';
@@ -83,7 +84,7 @@ function claimDaily() {
   d.streak = d.last === yk ? Math.min(7, (d.streak || 0) + 1) : 1;
   d.last = today;
   const coins = coinBonus(100 + (d.streak - 1) * 40);
-  SAVE.coins += coins; saveNow();
+  SAVE.silver += coins; saveNow();
   renderDaily(); renderProfile(); Sound.ui();
   toast('Награда получена: +' + coins + ' монет', 2600, 'ok');
 }
@@ -328,8 +329,8 @@ function renderInventoryHub() {
   let action;
   if (eq) action = '<button class="primary big" disabled>ЭКИПИРОВАНО</button>';
   else if (owned) action = '<button class="primary big" id="invEquipBtn">ЭКИПИРОВАТЬ</button>';
-  else action = '<button class="primary big" id="invBuyBtn"' + (SAVE.coins < sel.price ? ' disabled' : '') + '>КУПИТЬ ЗА ◆ ' + sel.price + '</button>';
-  const notEnough = !owned && SAVE.coins < sel.price ? '<span class="hint-text">Не хватает ◆ ' + (sel.price - SAVE.coins) + ' — сыграйте матч или заберите ежедневную награду.</span>' : '';
+  else action = '<button class="primary big" id="invBuyBtn"' + (SAVE.silver < sel.price ? ' disabled' : '') + '>КУПИТЬ ЗА ◆ ' + sel.price + '</button>';
+  const notEnough = !owned && SAVE.silver < sel.price ? '<span class="hint-text">Не хватает ◆ ' + (sel.price - SAVE.silver) + ' — сыграйте матч или заберите ежедневную награду.</span>' : '';
 
   const statsHtml = sel.stats.map((v, i) =>
     '<div class="stat-row"><span>' + STAT_LABELS[i] + '</span><div class="stat-bar"><i style="width:' + v + '%"></i></div><b>' + v + '</b></div>'
@@ -363,7 +364,7 @@ function renderInventoryHub() {
       '<aside class="inv-side">' +
         '<div class="card"><div class="card-head"><h3>Статистика</h3><span>профиль</span></div>' +
           '<div class="inv-summary">' +
-            '<div class="inv-mini"><i>Монеты</i><b class="gold">◆ ' + SAVE.coins + '</b></div>' +
+            '<div class="inv-mini"><i>Монеты</i><b class="gold">◆ ' + SAVE.silver + '</b></div>' +
             '<div class="inv-mini"><i>Убийств</i><b class="cyan">' + SAVE.kills + '</b></div>' +
             '<div class="inv-mini"><i>Точность</i><b class="green">' + acc + '%</b></div>' +
             '<div class="inv-mini"><i>Уровень</i><b>' + SAVE.level + ' · ' + esc(rankOf(SAVE.level)) + '</b></div>' +
@@ -396,8 +397,8 @@ function equipSkin(id) {
 function buySkin(id) {
   const item = SKINS[id]; if (!item) return;
   if (SAVE.owned.includes(id)) { INV_SELECTED = id; if (HUB_TAB) renderHub(); return; }
-  if (SAVE.coins < item.price) { toast('Недостаточно монет: нужно ◆ ' + item.price, 2400, 'bad'); return; }
-  SAVE.coins -= item.price; SAVE.owned.push(id); SAVE.equipped = id; saveNow(); Net.refreshHello();
+  if (SAVE.silver < item.price) { toast('Недостаточно монет: нужно ◆ ' + item.price, 2400, 'bad'); return; }
+  SAVE.silver -= item.price; SAVE.owned.push(id); SAVE.equipped = id; saveNow(); Net.refreshHello();
   INV_SELECTED = id;
   renderProfile();
   if (HUB_TAB) renderHub();
@@ -894,16 +895,41 @@ function confirmReset() {
    ВКЛАДКА «МАГАЗИН»
    ========================================================= */
 let SHOP_TAB = 'skins';
-const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['packs', 'Наборы и кейсы'], ['currency', 'Валюта']];
+const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['packs', 'Наборы'], ['currency', 'Голда']];
 function shopWalletHtml() {
-  return '<div class="shop-wallet-row"><div class="shop-wallet-pill coins">◆ ' + SAVE.coins + ' монет</div><div class="shop-wallet-pill crystals">✦ ' + (SAVE.crystals || 0) + ' кристаллов</div></div>';
+  return '<div class="shop-wallet-row"><div class="shop-wallet-pill coins">◆ ' + SAVE.silver + ' серебра</div><div class="shop-wallet-pill crystals">★ ' + (SAVE.gold || 0) + ' голды</div></div>';
+}
+function shopBuyKnife(id) {
+  const k = KNIVES[id]; if (!k) return;
+  if (SAVE.ownedKnives.includes(id)) { SAVE.equippedKnife = id; saveNow(); renderProfile(); renderHub(); toast('Экипирован нож: ' + k.name, 2200, 'ok'); return; }
+  if (SAVE.gold < k.priceGold) { toast('Недостаточно голды: нужно ★ ' + k.priceGold, 2400, 'bad'); return; }
+  SAVE.gold -= k.priceGold; SAVE.ownedKnives.push(id); SAVE.equippedKnife = id; saveNow();
+  renderProfile(); renderHub(); toast('Куплен нож: ' + k.name, 2600, 'ok');
+}
+function shopEquipKnife(id) {
+  if (!KNIVES[id] || !SAVE.ownedKnives.includes(id)) return;
+  SAVE.equippedKnife = id; saveNow(); renderProfile(); renderHub(); toast('Экипирован нож: ' + KNIVES[id].name, 2200, 'ok');
+}
+function shopBuyGoldPack(id) {
+  const packs = { g100: 100, g300: 300, g700: 700 };
+  const n = packs[id]; if (!n) return;
+  SAVE.gold += n; saveNow(); renderProfile(); renderHub();
+  toast('Демо-пополнение: +' + n + ' ★ голды', 2800, 'ok');
 }
 function shopTabsHtml() {
   return '<div class="shop-tabs">' + SHOP_TABS.map(([id, name]) => '<button type="button" data-shop-tab="' + id + '" class="' + (SHOP_TAB === id ? 'active' : '') + '">' + name + '</button>').join('') + '</div>';
 }
 function renderShopHub() {
   let content = '';
-  if (SHOP_TAB === 'weapons') {
+  if (SHOP_TAB === 'knives') {
+    content = '<div class="shop-grid">' + KNIFE_ORDER.map(id => {
+      const k = KNIVES[id], own = SAVE.ownedKnives.includes(id), eq = SAVE.equippedKnife === id;
+      const btn = own ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-knife-equip="' + id + '">Экипировать</button>')
+        : '<button type="button" data-knife-buy="' + id + '"' + (SAVE.gold < k.priceGold ? ' disabled' : '') + '>Купить ★ ' + k.priceGold + '</button>';
+      const label = k.type === 'butterfly' ? 'НОЖ-БАБОЧКА' : (k.type === 'karambit' ? 'КЕРАМБИТ' : 'КУХОННЫЙ НОЖ');
+      return '<div class="shop-card' + (k.type !== 'kitchen' ? ' featured' : '') + '"><div class="skin-swatch" style="background:linear-gradient(135deg,' + k.c1 + ',' + k.c2 + ' 60%,' + k.grip + ');display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">' + label + '</div><h4>' + esc(k.name) + '</h4><small>' + esc(k.desc) + '</small><div class="buy-row"><b>' + (own ? 'В коллекции' : '★ ' + k.priceGold + ' голды') + '</b>' + btn + '</div></div>';
+    }).join('') + '</div>';
+  } else if (SHOP_TAB === 'weapons') {
     content = '<div class="shop-grid">' + ['rifle', 'pistol', 'knife'].map(id => {
       const w = WEAPONS[id], own = SAVE.ownedWeapons.includes(id), eq = SAVE.equippedWeapon === id && id !== 'knife';
       const action = own
@@ -922,62 +948,62 @@ function renderShopHub() {
     content = '<div class="shop-grid">' + packs.map(p => '<div class="shop-card featured"><div class="skin-swatch" style="background:linear-gradient(135deg,#4a3418,#1c1208);display:grid;place-items:center;font-size:20px;font-weight:800;color:var(--gold)">' + (p.cur === 'coins' ? '◆' : '✦') + '</div><h4>' + p.name + '</h4><small>' + p.desc + '</small><div class="buy-row"><b>' + p.price + '</b><button type="button" data-pack="' + p.id + '">Купить</button></div></div>').join('') + '</div>';
   } else if (SHOP_TAB === 'currency') {
     content = '<div class="shop-grid">' +
-      '<div class="shop-card"><h4>10 ✦ → 250 ◆</h4><small>Обменять кристаллы на монеты</small><div class="buy-row"><b>10 ✦</b><button type="button" data-exchange="c10">Обменять</button></div></div>' +
-      '<div class="shop-card"><h4>25 ✦ → 700 ◆</h4><small>Выгодный обмен кристаллов</small><div class="buy-row"><b>25 ✦</b><button type="button" data-exchange="c25">Обменять</button></div></div>' +
-      '<div class="shop-card"><h4>500 ◆ → 30 ✦</h4><small>Купить кристаллы за монеты</small><div class="buy-row"><b>◆ 500</b><button type="button" data-exchange="coins30">Купить</button></div></div>' +
-      '<div class="shop-card"><h4>1200 ◆ → 80 ✦</h4><small>Большой пакет кристаллов</small><div class="buy-row"><b>◆ 1200</b><button type="button" data-exchange="coins80">Купить</button></div></div>' +
+      '<div class="shop-card featured"><h4>★ 100 голды</h4><small>Стартовый донат-пакет · демо-пополнение</small><div class="buy-row"><b>★ 100</b><button type="button" data-gold-pack="g100">Пополнить</button></div></div>' +
+      '<div class="shop-card featured"><h4>★ 300 голды</h4><small>Пакет бойца · хватит на бабочку или керамбит</small><div class="buy-row"><b>★ 300</b><button type="button" data-gold-pack="g300">Пополнить</button></div></div>' +
+      '<div class="shop-card featured"><h4>★ 700 голды</h4><small>Большой зимний пакет</small><div class="buy-row"><b>★ 700</b><button type="button" data-gold-pack="g700">Пополнить</button></div></div>' +
+      '<div class="shop-card"><h4>★ 10 → ◆ 250</h4><small>Обменять голду на серебро</small><div class="buy-row"><b>★ 10</b><button type="button" data-exchange="c10">Обменять</button></div></div>' +
       '</div>';
   } else {
     content = '<div class="shop-grid">' + SHOP_ORDER.map(id => {
       const sk = SKINS[id], own = SAVE.owned.includes(id), eq = SAVE.equipped === id;
-      const action = own ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-shop-equip="' + id + '">Экипировать</button>') : '<button type="button" data-buy="' + id + '"' + (SAVE.coins < sk.price ? ' disabled' : '') + '>Купить ◆ ' + sk.price + '</button>';
+      const action = own ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-shop-equip="' + id + '">Экипировать</button>') : '<button type="button" data-buy="' + id + '"' + (SAVE.silver < sk.price ? ' disabled' : '') + '>Купить ◆ ' + sk.price + '</button>';
       return '<div class="shop-card' + (sk.rarity === 'legend' ? ' featured' : '') + '"><div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.hi + ')"></div><h4>' + esc(sk.name) + '</h4><small class="' + rarityClass(sk) + '">' + esc(sk.rarityName) + ' · скин S3-ШТУРМ</small><p class="hint-text" style="margin-top:4px">Урон ' + sk.stats[0] + ' · Скорострельность ' + sk.stats[1] + ' · Точность ' + sk.stats[2] + ' · Контроль ' + sk.stats[3] + '</p><div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + sk.price) + '</b>' + action + '</div></div>';
     }).join('') + '</div>';
   }
   return '<div class="hub-page shop-page">' +
     '<div class="shop-feature">' +
-      '<section class="shop-feature-card"><span class="eyebrow">БОЛЬШОЙ МАГАЗИН · СЕЗОН 2</span><h3>Арсенал, скины и валюта</h3><p>Покупайте оружие и расцветки, открывайте кейсы, обменивайте кристаллы на монеты и собирайте усиления. Монеты и кристаллы начисляются за раунды, победы и ежедневный вход.</p>' + shopWalletHtml() + '</section>' +
-      '<section class="card"><div class="card-head"><h3>Быстрый заработок</h3><span>за бой</span></div><p class="hint-text">Победа в командном бою или «Бомбе»: <b>+2000 ◆</b> за раунд и <b>+20–70 ✦</b> за матч. Убийство: +300 ◆ в бою. Клан даёт +10% монет и +5% опыта.</p></section>' +
+      '<section class="shop-feature-card"><span class="eyebrow">БОЛЬШОЙ МАГАЗИН · ЗИМНИЙ СЕЗОН 3</span><h3>Арсенал, скины ножей и валюта</h3><p>Серебро ◆ даётся за убийства, раунды и победы; голда ★ — донатная валюта для скинов ножей: кухонный, дамаск, бабочка и керамбит. Голду можно пополнить в разделе «Голда».</p>' + shopWalletHtml() + '</section>' +
+      '<section class="card"><div class="card-head"><h3>Быстрый заработок</h3><span>за бой</span></div><p class="hint-text">Победа в командном бою или «Бомбе»: <b>+2000 ◆</b> серебра за раунд. Убийство: +300 ◆ в бою. Голда ★ не выдаётся за бой — только пополнение.</p></section>' +
     '</div>' + shopTabsHtml() + content + '</div>';
 }
 
 function shopBuyWeapon(id) {
   const w = WEAPONS[id]; if (!w) return;
   if (SAVE.ownedWeapons.includes(id)) { if (id !== 'knife') { SAVE.equippedWeapon = id; saveNow(); Net.refreshHello(); } renderHub(); return; }
-  if (SAVE.coins < w.price) { toast('Недостаточно монет: нужно ◆ ' + w.price, 2400, 'bad'); return; }
-  SAVE.coins -= w.price; SAVE.ownedWeapons.push(id);
+  if (SAVE.silver < w.price) { toast('Недостаточно монет: нужно ◆ ' + w.price, 2400, 'bad'); return; }
+  SAVE.silver -= w.price; SAVE.ownedWeapons.push(id);
   if (id !== 'knife') SAVE.equippedWeapon = id;
   saveNow(); Net.refreshHello(); renderProfile(); renderHub();
   toast('Куплено оружие: ' + w.name, 2500, 'ok');
 }
 function shopBuyPack(id) {
   if (id === 'fighter') {
-    if (SAVE.coins < 600) return toast('Недостаточно монет: нужно ◆ 600', 2200, 'bad');
-    SAVE.coins -= 600; SAVE.boostXp = (SAVE.boostXp || 0) + 3; SAVE.crystals = (SAVE.crystals || 0) + 15;
+    if (SAVE.silver < 600) return toast('Недостаточно монет: нужно ◆ 600', 2200, 'bad');
+    SAVE.silver -= 600; SAVE.boostXp = (SAVE.boostXp || 0) + 3; SAVE.gold = (SAVE.gold || 0) + 15;
     toast('Набор бойца: +3 усиления опыта, +15 ✦', 2600, 'ok');
   } else if (id === 'case') {
-    if (SAVE.coins < 450) return toast('Недостаточно монет: нужно ◆ 450', 2200, 'bad');
-    SAVE.coins -= 450;
+    if (SAVE.silver < 450) return toast('Недостаточно монет: нужно ◆ 450', 2200, 'bad');
+    SAVE.silver -= 450;
     const left = SHOP_ORDER.filter(s => !SAVE.owned.includes(s));
     if (left.length) { const got = left[Math.floor(Math.random() * left.length)]; SAVE.owned.push(got); SAVE.equipped = got; toast('Из кейса выпал скин: ' + SKINS[got].name + '!', 3200, 'ok'); }
-    else { SAVE.coins += 150; toast('Все скины уже есть — возвращено 150 ◆', 2600); }
+    else { SAVE.silver += 150; toast('Все скины уже есть — возвращено 150 ◆', 2600); }
   } else if (id === 'premium') {
-    if ((SAVE.crystals || 0) < 80) return toast('Недостаточно кристаллов: нужно ✦ 80', 2200, 'bad');
-    SAVE.crystals -= 80;
+    if ((SAVE.gold || 0) < 80) return toast('Недостаточно кристаллов: нужно ✦ 80', 2200, 'bad');
+    SAVE.gold -= 80;
     const left = SHOP_ORDER.filter(s => !SAVE.owned.includes(s)).sort(() => Math.random() - 0.5).slice(0, 2);
     left.forEach(s => SAVE.owned.push(s));
     if (left.length) SAVE.equipped = left[0];
-    SAVE.crystals += 30;
+    SAVE.gold += 30;
     toast(left.length ? 'Премиум-кейс: ' + left.map(s => SKINS[s].name).join(', ') + ' + 30 ✦' : 'Премиум-кейс: +30 ✦', 3400, 'ok');
   }
   saveNow(); Net.refreshHello(); renderProfile(); renderHub();
 }
 function shopExchange(id) {
-  const c = SAVE.crystals || 0, m = SAVE.coins || 0;
-  if (id === 'c10') { if (c < 10) return toast('Нужно 10 ✦', 2000, 'bad'); SAVE.crystals -= 10; SAVE.coins += 250; }
-  else if (id === 'c25') { if (c < 25) return toast('Нужно 25 ✦', 2000, 'bad'); SAVE.crystals -= 25; SAVE.coins += 700; }
-  else if (id === 'coins30') { if (m < 500) return toast('Нужно ◆ 500', 2000, 'bad'); SAVE.coins -= 500; SAVE.crystals = c + 30; }
-  else if (id === 'coins80') { if (m < 1200) return toast('Нужно ◆ 1200', 2000, 'bad'); SAVE.coins -= 1200; SAVE.crystals = c + 80; }
+  const c = SAVE.gold || 0, m = SAVE.silver || 0;
+  if (id === 'c10') { if (c < 10) return toast('Нужно 10 ✦', 2000, 'bad'); SAVE.gold -= 10; SAVE.silver += 250; }
+  else if (id === 'c25') { if (c < 25) return toast('Нужно 25 ✦', 2000, 'bad'); SAVE.gold -= 25; SAVE.silver += 700; }
+  else if (id === 'coins30') { if (m < 500) return toast('Нужно ◆ 500', 2000, 'bad'); SAVE.silver -= 500; SAVE.gold = c + 30; }
+  else if (id === 'coins80') { if (m < 1200) return toast('Нужно ◆ 1200', 2000, 'bad'); SAVE.silver -= 1200; SAVE.gold = c + 80; }
   else return;
   saveNow(); renderProfile(); renderHub(); toast('Обмен выполнен', 2000, 'ok');
 }
@@ -1012,6 +1038,9 @@ function bindHubEvents() {
       }
       return;
     }
+    if (t.dataset.knifeBuy) { shopBuyKnife(t.dataset.knifeBuy); return; }
+    if (t.dataset.knifeEquip) { shopEquipKnife(t.dataset.knifeEquip); return; }
+    if (t.dataset.goldPack) { shopBuyGoldPack(t.dataset.goldPack); return; }
     if (t.dataset.pack) { shopBuyPack(t.dataset.pack); return; }
     if (t.dataset.exchange) { shopExchange(t.dataset.exchange); return; }
     if (t.dataset.chColor) {
@@ -1154,3 +1183,4 @@ function boot() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
+

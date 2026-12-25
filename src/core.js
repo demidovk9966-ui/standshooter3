@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 /* =========================================================
    СТАНДШУТЕР 3 — ядро: утилиты, сохранение, звук, рендерер, сеть
@@ -51,6 +51,15 @@ const WEAPONS = {
   knife: { id: 'knife', slot: 3, name: 'БОЕВОЙ НОЖ', short: 'НОЖ', mag: 0, reserve: 0, damage: 65, head: 125, fireCd: 0.42, reload: 0, spread: 0, auto: false, range: 2.6, speed: 0, price: 200, knife: true }
 };
 const STAT_LABELS = ['Урон', 'Скорострельность', 'Точность', 'Контроль'];
+const KNIVES = {
+  kitchen_steel: { id: 'kitchen_steel', name: 'Кухонный нож', type: 'kitchen', priceGold: 0, defaultOwned: true, desc: 'Стандартный кухонный нож — есть у каждого с самого начала', c1: '#7c8798', c2: '#dfe7f2', grip: '#202733' },
+  kitchen_damascus: { id: 'kitchen_damascus', name: 'Кухонный «Дамаск»', type: 'kitchen', priceGold: 120, desc: 'Кухонный нож с дамасским узором на клинке', c1: '#5a5048', c2: '#d8c7a8', grip: '#3a2418' },
+  butterfly_blue: { id: 'butterfly_blue', name: 'Бабочка «Сапфир»', type: 'butterfly', priceGold: 250, desc: 'Нож-бабочка: крутится на руке в бою и в лобби', c1: '#1a4b8a', c2: '#38d0ff', grip: '#162238' },
+  butterfly_gold: { id: 'butterfly_gold', name: 'Бабочка «Аврора»', type: 'butterfly', priceGold: 350, desc: 'Золотая бабочка с зимней неоновой отделкой', c1: '#8a5f10', c2: '#ffd15a', grip: '#2a1b0d' },
+  karambit_ember: { id: 'karambit_ember', name: 'Керамбит «Уголёк»', type: 'karambit', priceGold: 300, desc: 'Изогнутый керамбит с кольцом на рукояти', c1: '#7a1d18', c2: '#ff6a3d', grip: '#20151a' },
+  karambit_frost: { id: 'karambit_frost', name: 'Керамбит «Мороз»', type: 'karambit', priceGold: 420, desc: 'Зимний керамбит из ледяной стали', c1: '#285078', c2: '#bdefff', grip: '#142338' }
+};
+const KNIFE_ORDER = ['kitchen_steel', 'kitchen_damascus', 'butterfly_blue', 'butterfly_gold', 'karambit_ember', 'karambit_frost'];
 const CLAN_EMBLEMS = [
   { id: 's3', label: 'S3' }, { id: 'wolf', label: 'W' }, { id: 'volt', label: 'V' },
   { id: 'king', label: 'K' }, { id: 'raven', label: 'R' }, { id: 'hex', label: 'X' }
@@ -104,10 +113,11 @@ const Store = (() => {
 
 const DEFAULT_SAVE = {
   name: 'Игрок',
-  xp: 0, coins: 250, crystals: 120, level: 1,
+  xp: 0, silver: 250, gold: 120, level: 1,
   kills: 0, shots: 0, hits: 0, wins: 0, bestRound: 0,
   owned: ['ash'], equipped: 'ash',
   ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
+  ownedKnives: ['kitchen_steel'], equippedKnife: 'kitchen_steel',
   map: 'core', mode: 'online',
   clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0 },
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
@@ -135,8 +145,12 @@ function loadSave() {
   if (!MAPS[out.map]) out.map = 'core';
   if (out.mode === 'solo') out.mode = 'tdm';
   if (!['online', 'tdm', 'bomb'].includes(out.mode)) out.mode = 'online';
-  out.crystals = Math.max(0, Number.isFinite(+out.crystals) ? Math.round(+out.crystals) : 120);
+  out.silver = Math.max(0, Math.round(Number.isFinite(+s.silver) ? +s.silver : (Number.isFinite(+s.coins) ? +s.coins : 250)));
+  out.gold = Math.max(0, Math.round(Number.isFinite(+s.gold) ? +s.gold : (Number.isFinite(+s.crystals) ? +s.crystals : 120)));
   out.boostXp = Math.max(0, +out.boostXp || 0);
+  out.ownedKnives = Array.isArray(s.ownedKnives) ? Array.from(new Set(s.ownedKnives.filter(id => KNIVES[id]))) : ['kitchen_steel'];
+  if (!out.ownedKnives.includes('kitchen_steel')) out.ownedKnives.unshift('kitchen_steel');
+  out.equippedKnife = KNIVES[s.equippedKnife] && out.ownedKnives.includes(s.equippedKnife) ? s.equippedKnife : 'kitchen_steel';
   out.ownedWeapons = Array.isArray(out.ownedWeapons) ? Array.from(new Set(out.ownedWeapons.filter(id => WEAPONS[id]))) : ['rifle'];
   if (!out.ownedWeapons.includes('rifle')) out.ownedWeapons.unshift('rifle');
   if (!out.ownedWeapons.includes('pistol')) out.ownedWeapons.push('pistol');
@@ -307,6 +321,19 @@ const M4 = {
     o[0] = c * sx; o[1] = 0; o[2] = -s * sx; o[3] = 0;
     o[4] = 0; o[5] = sy; o[6] = 0; o[7] = 0;
     o[8] = s * sz; o[9] = 0; o[10] = c * sz; o[11] = 0;
+    o[12] = tx; o[13] = ty; o[14] = tz; o[15] = 1;
+    return o;
+  },
+  modelEuler(o, tx, ty, tz, sx, sy, sz, rx, ry, rz) {
+    const a = Math.cos(rx || 0), b = Math.sin(rx || 0);
+    const c = Math.cos(ry || 0), d = Math.sin(ry || 0);
+    const e = Math.cos(rz || 0), f = Math.sin(rz || 0);
+    const r00 = c * e + d * b * f, r01 = -c * f + d * b * e, r02 = d * a;
+    const r10 = a * f, r11 = a * e, r12 = -b;
+    const r20 = -d * e + c * b * f, r21 = d * f + c * b * e, r22 = c * a;
+    o[0] = r00 * sx; o[1] = r10 * sx; o[2] = r20 * sx; o[3] = 0;
+    o[4] = r01 * sy; o[5] = r11 * sy; o[6] = r21 * sy; o[7] = 0;
+    o[8] = r02 * sz; o[9] = r12 * sz; o[10] = r22 * sz; o[11] = 0;
     o[12] = tx; o[13] = ty; o[14] = tz; o[15] = 1;
     return o;
   },
@@ -501,6 +528,8 @@ class Renderer {
     const V = M4.lookAt(M4.create(), eye, [eye[0] + fx, eye[1] + fy, eye[2] + fz], [0, 1, 0]);
     M4.mul(this.VP, P, V);
 
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
     gl.clearColor(this.fog[0], this.fog[1], this.fog[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -545,6 +574,30 @@ class Renderer {
     gl.uniform3f(this.uColor, col[0], col[1], col[2]);
     gl.uniform1f(this.uEmissive, emissive || 0);
     gl.drawElements(gl.TRIANGLES, this.mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+  boxRot(x, y, z, sx, sy, sz, col, rx, ry, rz, emissive) {
+    if (!this.ok) return;
+    const gl = this.gl;
+    M4.modelEuler(this.model, x, y, z, sx, sy, sz, rx || 0, ry || 0, rz || 0);
+    gl.uniformMatrix4fv(this.uM, false, this.model);
+    gl.uniform3f(this.uColor, col[0], col[1], col[2]);
+    gl.uniform1f(this.uEmissive, emissive || 0);
+    gl.drawElements(gl.TRIANGLES, this.mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+  // Отрисовка оружия/рук от первого лица в пространстве камеры (x вправо, y вверх, z назад).
+  beginView(fovDeg) {
+    if (!this.ok) return false;
+    const gl = this.gl;
+    const W = this.canvas.width, H = this.canvas.height;
+    if (!W || !H) return false;
+    const P = M4.perspective(M4.create(), ((fovDeg || 70) * Math.PI / 180), W / H, 0.02, 12);
+    gl.uniformMatrix4fv(this.uVP, false, P);
+    gl.uniform3fv(this.uEye, new Float32Array([0, 0, 0]));
+    gl.uniform1f(this.uFogAmt, 0);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    return true;
   }
   dispose() {
     try {
@@ -925,3 +978,4 @@ const Net = (() => {
     start() { shouldRun = true; connect(); }
   };
 })();
+
