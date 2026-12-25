@@ -45,6 +45,11 @@ const SKINS = {
   gold: { id: 'gold', name: 'Золото', rarity: 'legend', rarityName: 'легендарный', c1: '#8a5f10', c2: '#f0b532', hi: '#fff2b8', rgb: '255,197,72', price: 1200, stats: [80, 82, 80, 72] }
 };
 const SHOP_ORDER = ['ash', 'neon', 'blood', 'hunter', 'frost', 'gold', 'void'];
+const WEAPONS = {
+  rifle: { id: 'rifle', slot: 1, name: 'S3-ШТУРМ AK', short: 'ШТУРМ', mag: 30, reserve: 180, damage: 32, head: 100, fireCd: 0.105, reload: 1.55, spread: 0.0042, auto: true, range: 175, speed: 220, price: 2000, knife: false },
+  pistol: { id: 'pistol', slot: 2, name: 'S3-ПМ ПИСТОЛЕТ', short: 'ПИСТОЛЕТ', mag: 12, reserve: 60, damage: 26, head: 85, fireCd: 0.22, reload: 1.15, spread: 0.006, auto: false, range: 110, speed: 190, price: 300, knife: false },
+  knife: { id: 'knife', slot: 3, name: 'БОЕВОЙ НОЖ', short: 'НОЖ', mag: 0, reserve: 0, damage: 65, head: 125, fireCd: 0.42, reload: 0, spread: 0, auto: false, range: 2.6, speed: 0, price: 200, knife: true }
+};
 const STAT_LABELS = ['Урон', 'Скорострельность', 'Точность', 'Контроль'];
 const CLAN_EMBLEMS = [
   { id: 's3', label: 'S3' }, { id: 'wolf', label: 'W' }, { id: 'volt', label: 'V' },
@@ -99,12 +104,14 @@ const Store = (() => {
 
 const DEFAULT_SAVE = {
   name: 'Игрок',
-  xp: 0, coins: 250, level: 1,
+  xp: 0, coins: 250, crystals: 120, level: 1,
   kills: 0, shots: 0, hits: 0, wins: 0, bestRound: 0,
   owned: ['ash'], equipped: 'ash',
+  ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
   map: 'core', mode: 'online',
   clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0 },
-  settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '' },
+  settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
+    cross: { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true } },
   daily: { last: '', streak: 0 },
   friends: [{ n: 'Тимур' }, { n: 'Анна' }, { n: 'Игорь' }]
 };
@@ -124,7 +131,16 @@ function loadSave() {
   if (!out.owned.includes('ash')) out.owned.push('ash');
   if (!SKINS[out.equipped] || !out.owned.includes(out.equipped)) out.equipped = 'ash';
   if (!MAPS[out.map]) out.map = 'core';
-  if (out.mode !== 'online' && out.mode !== 'solo') out.mode = 'online';
+  if (out.mode === 'solo') out.mode = 'tdm';
+  if (!['online', 'tdm', 'bomb'].includes(out.mode)) out.mode = 'online';
+  out.crystals = Math.max(0, Number.isFinite(+out.crystals) ? Math.round(+out.crystals) : 120);
+  out.boostXp = Math.max(0, +out.boostXp || 0);
+  out.ownedWeapons = Array.isArray(out.ownedWeapons) ? Array.from(new Set(out.ownedWeapons.filter(id => WEAPONS[id]))) : ['rifle'];
+  if (!out.ownedWeapons.includes('rifle')) out.ownedWeapons.unshift('rifle');
+  if (!out.ownedWeapons.includes('pistol')) out.ownedWeapons.push('pistol');
+  if (!out.ownedWeapons.includes('knife')) out.ownedWeapons.push('knife');
+  if (!WEAPONS[out.equippedWeapon] || !out.ownedWeapons.includes(out.equippedWeapon) || out.equippedWeapon === 'knife') out.equippedWeapon = 'rifle';
+  out.settings.cross = { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true, ...(out.settings.cross || {}) };
   if (!CLAN_EMBLEMS.some(e => e.id === out.clan.emblem)) out.clan.emblem = 's3';
   if (!/^#[0-9a-f]{6}$/i.test(out.clan.color || '')) out.clan.color = '#ff7a1a';
   out.clan.tag = String(out.clan.tag || '').toUpperCase().replace(/[^A-ZА-Я0-9]/g, '').slice(0, 5);

@@ -69,15 +69,26 @@ const Game = (() => {
   let joyPointer = null, lookPointer = null, lookLastX = 0, lookLastY = 0;
 
   const TARGET_ONLINE = 20;
-  const MAG_SIZE = 30;
-  const MAX_RESERVE = 180;
-  const FIRE_CD = 0.105;
+  const MAG_SIZE = WEAPONS.rifle.mag;
+  const MAX_RESERVE = WEAPONS.rifle.reserve;
+  const FIRE_CD = WEAPONS.rifle.fireCd;
+  const ROUND_TIME = 60;
+  const WINS_NEEDED = 5;
+  const BOMB_TIMER = 35;
+  const PLANT_TIME = 3;
+  const DEFUSE_TIME = 4;
+  const DEFUSE_FAST = 2;
+  const SITE_RADIUS = 2.2;
+  const DEFUSE_RADIUS = 2.6;
 
   const state = {
     active: false, launching: false, paused: false, over: false, phase: 'idle',
-    mode: 'solo', mapId: 'core', map: null, player: null,
+    mode: 'tdm', gameMode: 'tdm', mapId: 'core', map: null, player: null,
     bots: [], remotes: new Map(), projectiles: [], tracers: [], impacts: [], popups: [], casings: [],
-    round: 1, roundTime: 90, wins: 0, losses: 0, kills: 0, deaths: 0, shots: 0, hits: 0, headshots: 0,
+    round: 1, roundTime: ROUND_TIME, wins: 0, losses: 0, kills: 0, deaths: 0, shots: 0, hits: 0, headshots: 0,
+    scoreCT: 0, scoreT: 0, money: 800, armor: 0, hasDefuse: false, primaryAvail: true,
+    weapon: 'rifle', buyOpen: false, bomb: null, bombSite: null, planting: null, defuseT: 0, defuseNeed: DEFUSE_TIME, defusing: false,
+    flowField: null, knifeSwing: 0, matchEnded: false, roundToastTimer: 0,
     target: TARGET_ONLINE, onlineTime: 0, roundOver: false, dead: false, respawnAt: 0, deathBy: '',
     keys: {}, mouseDown: false, ads: false, adsTouch: false, adsT: 0,
     touchMove: { x: 0, y: 0 }, touchCrouch: false,
@@ -94,9 +105,80 @@ const Game = (() => {
     return {
       pos: { x: sp.x, y: 0, z: sp.z }, vx: 0, vz: 0, vy: 0,
       yaw: sp.yaw || 0, pitch: 0, hp: 100, maxHp: 100,
-      ammo: MAG_SIZE, mag: MAG_SIZE, reserve: MAX_RESERVE, maxReserve: MAX_RESERVE,
-      reload: 0, reloadTotal: 1.55, crouch: false, onGround: true, eye: 1.62, ads: false
+      ammo: WEAPONS.rifle.mag, mag: WEAPONS.rifle.mag, reserve: WEAPONS.rifle.reserve, maxReserve: WEAPONS.rifle.reserve,
+      slots: {
+        rifle: { ammo: WEAPONS.rifle.mag, reserve: WEAPONS.rifle.reserve },
+        pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve },
+        knife: { ammo: 0, reserve: 0 }
+      },
+      reload: 0, reloadTotal: WEAPONS.rifle.reload, crouch: false, onGround: true, eye: 1.62, ads: false
     };
+  }
+
+  /* ---------- оружие: слоты и переключение ---------- */
+  function primaryWeaponId() {
+    const eq = SAVE.equippedWeapon;
+    return (WEAPONS[eq] && eq !== 'knife' && eq !== 'pistol') ? eq : 'rifle';
+  }
+  function weaponAvailable(id) {
+    if (!WEAPONS[id]) return false;
+    if (state.mode === 'online') return id === 'rifle';
+    if (id === 'pistol' || id === 'knife') return true;
+    return id === primaryWeaponId() && !!state.primaryAvail;
+  }
+  function storeSlot(p) {
+    if (!p || !p.slots) return;
+    const id = state.weapon;
+    if (id === 'knife') { p.slots.knife = { ammo: 0, reserve: 0 }; return; }
+    if (WEAPONS[id]) p.slots[id] = { ammo: p.ammo, reserve: p.reserve };
+  }
+  function equipWeapon(id) {
+    const p = state.player;
+    if (!p || !WEAPONS[id]) return;
+    if (!p.slots) p.slots = {};
+    if (state.weapon !== id) storeSlot(p);
+    const w = WEAPONS[id];
+    state.weapon = id;
+    if (w.knife) { p.ammo = 0; p.reserve = 0; }
+    else {
+      const sl = p.slots[id] || (p.slots[id] = { ammo: w.mag, reserve: w.reserve });
+      p.ammo = sl.ammo; p.reserve = sl.reserve;
+    }
+    p.mag = w.mag; p.reloadTotal = w.reload || 1; p.reload = 0;
+    state.muzzleFlash = 0; state.knifeSwing = 0;
+    state.ads = false; state.adsTouch = false;
+    const ta = $('#tAds'); if (ta) ta.classList.remove('ads-on');
+  }
+  function selectWeapon(id, silent) {
+    const p = state.player; if (!p) return false;
+    if (!weaponAvailable(id)) return false;
+    if (state.weapon === id) { const w = WEAPONS[id]; p.mag = w.mag; p.reloadTotal = w.reload || 1; return true; }
+    equipWeapon(id);
+    if (!silent) Sound.ui();
+    return true;
+  }
+  function selectSlot(n) {
+    if (state.mode === 'online') return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead) return;
+    let id = null;
+    if (n === 1) id = primaryWeaponId();
+    else if (n === 2) id = 'pistol';
+    else if (n === 3) id = 'knife';
+    if (id) selectWeapon(id, false);
+  }
+  function initPlayerLoadout(p) {
+    const prim = primaryWeaponId();
+    p.slots = {
+      rifle: { ammo: WEAPONS.rifle.mag, reserve: WEAPONS.rifle.reserve },
+      pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve },
+      knife: { ammo: 0, reserve: 0 }
+    };
+    if (prim !== 'rifle' && WEAPONS[prim]) p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
+    const start = (state.mode === 'bomb' || !state.primaryAvail) ? 'pistol' : prim;
+    const id = WEAPONS[start] ? start : 'pistol';
+    state.weapon = '';
+    equipWeapon(id);
+    p.reload = 0;
   }
 
   function makeRemote(p) {
@@ -115,42 +197,160 @@ const Game = (() => {
     return map.spawns.map(s => ({ x: s.x, z: s.z, yaw: s.yaw }));
   }
 
-  function spawnBots(n, map) {
+  const BOT_SKINS = ['blood', 'hunter', 'frost', 'void', 'neon'];
+
+  function makeBot(id, team, x, z, lookX, lookZ, idx) {
+    const name = team === 'ct' ? 'СПЕЦНАЗ-01' : 'ТЕРРОРИСТ-0' + (idx + 1);
+    return {
+      id, name, team, x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(lookX - x, lookZ - z),
+      hp: 100, maxHp: 100, alive: true, deadT: 0, hitFlash: 0,
+      fireCd: rnd(0.8, 1.7), react: rnd(0.3, 0.8), strafe: Math.random() < 0.5 ? 1 : -1,
+      speed: 2.4 + Math.random() * 1.1, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
+      skin: team === 'ct' ? 'neon' : BOT_SKINS[idx % BOT_SKINS.length],
+      bomb: false, plantT: 0, planting: false
+    };
+  }
+
+  function spawnTeamBots(map, mode) {
     const p = state.player;
-    const pts = botSpawnPoints(map).sort((a, b) =>
+    const pts = botSpawnPoints(map);
+    const far = pts.slice().sort((a, b) =>
       Math.hypot(b.x - p.pos.x, b.z - p.pos.z) - Math.hypot(a.x - p.pos.x, a.z - p.pos.z));
     const bots = [];
-    const start = Math.max(0, Math.floor(pts.length * 0.4));
-    for (let i = 0; i < n; i++) {
-      const sp = pts[(start + i) % pts.length];
+    const tCount = 3;
+    for (let i = 0; i < tCount; i++) {
+      const sp = far[(i + 1) % far.length];
       let x = sp.x + rnd(-0.8, 0.8), z = sp.z + rnd(-0.8, 0.8);
       if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
-      bots.push({
-        id: i, name: 'БОТ-' + String(i + 1).padStart(2, '0'),
-        x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(p.pos.x - x, p.pos.z - z),
-        hp: 100, alive: true, deadT: 0, hitFlash: 0,
-        fireCd: rnd(0.9, 1.9), react: rnd(0.35, 0.9), strafe: Math.random() < 0.5 ? 1 : -1,
-        speed: 2.2 + Math.random() * 1.3, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
-        skin: ['blood', 'neon', 'hunter', 'frost', 'void'][i % 5]
-      });
+      bots.push(makeBot(bots.length, 't', x, z, p.pos.x, p.pos.z, i));
+    }
+    if (mode === 'tdm') {
+      const near = pts.slice().sort((a, b) =>
+        Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z));
+      const sp = near[1] || near[0];
+      let x = sp.x, z = sp.z;
+      if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
+      bots.push(makeBot(bots.length, 'ct', x, z, p.pos.x, p.pos.z, 0));
     }
     return bots;
+  }
+
+  function reassignBomb() {
+    if (state.mode !== 'bomb' || state.bomb) return;
+    const ts = state.bots.filter(b => b.alive && b.team === 't');
+    if (!ts.length) return;
+    const site = state.bombSite || { x: 0, z: 0 };
+    ts.sort((a, b) => Math.hypot(a.x - site.x, a.z - site.z) - Math.hypot(b.x - site.x, b.z - site.z));
+    ts[0].bomb = true; ts[0].plantT = 0;
+  }
+
+  /* ---------- точка закладки бомбы и поле маршрутов ---------- */
+  const BOMB_SITES = { core: { x: 14, z: -12 }, port: { x: 15, z: 0 }, dunes: { x: 14, z: 10 } };
+  function pickBombSite(map) {
+    const pref = BOMB_SITES[map.id] || { x: 0, z: 0 };
+    if (validSpot(map, pref.x, pref.z, 0.8)) return { x: pref.x, z: pref.z };
+    let best = null, bd = Infinity;
+    for (let dx = -10; dx <= 10; dx += 0.5) {
+      for (let dz = -10; dz <= 10; dz += 0.5) {
+        const x = pref.x + dx, z = pref.z + dz;
+        if (!validSpot(map, x, z, 0.8)) continue;
+        const d = Math.hypot(dx, dz);
+        if (d < bd) { bd = d; best = { x, z }; }
+      }
+    }
+    return best || { x: pref.x, z: pref.z };
+  }
+
+  function buildFlowField(map, tx, tz) {
+    const size = map.size, cell = 1.0, n = Math.ceil(size * 2 / cell), origin = -size;
+    const dist = new Float32Array(n * n).fill(Infinity);
+    const walk = new Uint8Array(n * n);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const x = origin + (i + 0.5) * cell, z = origin + (j + 0.5) * cell;
+        if (validSpot(map, x, z, 0.55)) walk[j * n + i] = 1;
+      }
+    }
+    let si = -1, sj = -1, bd = Infinity;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        if (!walk[j * n + i]) continue;
+        const d = Math.hypot(origin + (i + 0.5) * cell - tx, origin + (j + 0.5) * cell - tz);
+        if (d < bd) { bd = d; si = i; sj = j; }
+      }
+    }
+    if (si < 0) return null;
+    dist[sj * n + si] = 0;
+    const qi = [si], qj = [sj]; let head = 0;
+    while (head < qi.length) {
+      const i = qi[head], j = qj[head]; head++;
+      const d0 = dist[j * n + i];
+      for (let k = 0; k < 4; k++) {
+        const ni = i + (k === 0 ? 1 : k === 1 ? -1 : 0);
+        const nj = j + (k === 2 ? 1 : k === 3 ? -1 : 0);
+        if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const idx = nj * n + ni;
+        if (!walk[idx] || dist[idx] <= d0 + 1) continue;
+        dist[idx] = d0 + 1; qi.push(ni); qj.push(nj);
+      }
+    }
+    return { n, cell, origin, dist, walk };
+  }
+
+  function flowDir(field, x, z) {
+    if (!field) return null;
+    const n = field.n, cell = field.cell, origin = field.origin, dist = field.dist, walk = field.walk;
+    let ci = clamp(Math.floor((x - origin) / cell), 0, n - 1);
+    let cj = clamp(Math.floor((z - origin) / cell), 0, n - 1);
+    if (!Number.isFinite(dist[cj * n + ci])) {
+      let best = null, bd = Infinity;
+      for (let dj = -3; dj <= 3; dj++) {
+        for (let di = -3; di <= 3; di++) {
+          const i = ci + di, j = cj + dj;
+          if (i < 0 || j < 0 || i >= n || j >= n) continue;
+          const d = dist[j * n + i];
+          if (Number.isFinite(d) && d < bd) { bd = d; best = { i, j }; }
+        }
+      }
+      if (!best) return null;
+      ci = best.i; cj = best.j;
+    }
+    let best = null, bestD = dist[cj * n + ci];
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const i = ci + di, j = cj + dj;
+        if (i < 0 || j < 0 || i >= n || j >= n) continue;
+        if (di && dj && (!walk[j * n + ci] || !walk[cj * n + i])) continue;
+        const d = dist[j * n + i];
+        if (d < bestD - 1e-6) { bestD = d; best = { i, j }; }
+      }
+    }
+    const ti = best ? best.i : ci, tj = best ? best.j : cj;
+    const cx = origin + (ti + 0.5) * cell, cz = origin + (tj + 0.5) * cell;
+    const dx = cx - x, dz = cz - z;
+    const l = Math.hypot(dx, dz);
+    if (l < 0.12) return null;
+    return { x: dx / l, z: dz / l };
   }
 
   /* ---------- запуск матча ---------- */
   async function play(mode, mapId) {
     if (state.launching || (state.active && !state.over)) return;
     state.launching = true;
-    mode = mode === 'online' ? 'online' : 'solo';
+    mode = mode === 'online' ? 'online' : (mode === 'bomb' ? 'bomb' : 'tdm');
     mapId = MAPS[mapId] ? mapId : 'core';
     Sound.resume(); Sound.ui();
     LobbyScene.stop();
+    state.buyOpen = false;
     $('#game').classList.remove('hidden');
     $('#pause').classList.add('hidden');
     $('#results').classList.add('hidden');
     $('#deathOverlay').classList.add('hidden');
     $('#lockHint').classList.add('hidden');
     $('#touchUI').classList.add('hidden');
+    const bm0 = $('#buyMenu'); if (bm0) bm0.classList.add('hidden');
+    hideRoundToast(); hideMatchToast();
     const loading = $('#loading');
     loading.classList.remove('hidden');
     $('#loadingSub').textContent = 'подготовка карты «' + MAPS[mapId].name + '»…';
@@ -162,13 +362,13 @@ const Game = (() => {
       if (ok) {
         try { joined = await Net.join(mapId); }
         catch (e) {
-          const msg = e && e.message === 'room_full' ? 'Комната заполнена — запускаю тренировку' : 'Онлайн-недоступен — запускаю тренировку с ботами';
+          const msg = e && e.message === 'room_full' ? 'Комната заполнена — запускаю командный бой' : 'Онлайн-недоступен — запускаю командный бой с ботами';
           toast(msg, 3200, 'bad');
         }
       } else {
-        toast('Онлайн-сервер недоступен — запускаю тренировку с ботами', 3400, 'bad');
+        toast('Онлайн-сервер недоступен — запускаю командный бой с ботами', 3400, 'bad');
       }
-      if (!joined) actualMode = 'solo';
+      if (!joined) actualMode = 'tdm';
       $('#loadingSub').textContent = 'подготовка карты «' + MAPS[mapId].name + '»…';
     }
     await delay(mode === 'online' && joined ? 140 : 420);
@@ -179,16 +379,23 @@ const Game = (() => {
 
   function initMatch(opts) {
     const mapId = MAPS[opts.mapId] ? opts.mapId : 'core';
-    clearTimeout(state.interTimer);
+    clearTimeout(state.interTimer); clearTimeout(state.roundToastTimer);
     state.mapId = mapId;
     state.map = buildMap(mapId);
-    state.mode = opts.mode;
+    state.mode = opts.mode === 'online' ? 'online' : (opts.mode === 'bomb' ? 'bomb' : 'tdm');
+    state.gameMode = state.mode;
     renderer.setLook(state.map.meta);
     state.player = makePlayer(state.map);
     state.bots = []; state.remotes.clear();
     state.projectiles = []; state.tracers = []; state.impacts = []; state.popups = []; state.casings = [];
     state.active = true; state.paused = false; state.over = false; state.phase = 'fight';
-    state.round = 1; state.roundTime = 90; state.wins = 0; state.losses = 0;
+    state.round = 1; state.roundTime = ROUND_TIME; state.wins = 0; state.losses = 0;
+    state.scoreCT = 0; state.scoreT = 0; state.money = 800; state.armor = 0; state.hasDefuse = false;
+    state.primaryAvail = state.mode !== 'bomb';
+    state.weapon = 'rifle'; state.buyOpen = false; state.bomb = null; state.planting = null;
+    state.defuseT = 0; state.defuseNeed = DEFUSE_TIME; state.defusing = false;
+    state.flowField = null; state.knifeSwing = 0; state.matchEnded = false;
+    state.bombSite = state.mode === 'bomb' ? pickBombSite(state.map) : null;
     state.kills = 0; state.deaths = 0; state.shots = 0; state.hits = 0; state.headshots = 0;
     state.onlineTime = 0; state.roundOver = false; state.dead = false; state.respawnAt = 0; state.deathBy = '';
     state.keys = {}; state.mouseDown = false; state.ads = false; state.adsTouch = false; state.adsT = 0;
@@ -212,20 +419,55 @@ const Game = (() => {
     $('#results').classList.add('hidden');
     $('#damage').style.opacity = '0';
     $('#banner').className = 'banner';
+    hideRoundToast(); hideMatchToast();
+    const bm = $('#buyMenu'); if (bm) bm.classList.add('hidden');
+    const bh = $('#buyHint'); if (bh) bh.classList.toggle('hidden', state.mode === 'online');
+    applyCrosshair();
 
-    if (opts.mode === 'online') setupOnline(opts.joined || {});
-    else setupSolo();
+    if (state.mode === 'online') setupOnline(opts.joined || {});
+    else setupSoloMatch();
 
     updateLockUi();
     updateHudDom();
     if (!loopRunning) { loopRunning = true; requestAnimationFrame(loop); }
   }
 
-  function setupSolo() {
-    state.player.ammo = MAG_SIZE; state.player.reserve = MAX_RESERVE;
-    state.bots = spawnBots(3, state.map);
-    banner('РАУНД 1', 'уничтожьте ' + state.bots.length + ' ботов', '');
+  function setupSoloMatch() {
+    state.phase = 'fight';
+    startRound();
+  }
+
+  function startRound() {
+    const p = state.player, map = state.map;
+    if (!p || !map) return;
+    state.phase = 'fight';
+    state.roundTime = ROUND_TIME;
+    state.bomb = null; state.planting = null; state.defuseT = 0; state.defusing = false;
+    state.defuseNeed = state.hasDefuse ? DEFUSE_FAST : DEFUSE_TIME;
+    state.armor = 0;
+    state.dead = false; state.deathBy = ''; state.respawnAt = 0;
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
+    state.recoil = 0; state.recoilYaw = 0; state.kick = 0; state.shake = 0; state.damageFlash = 0;
+    state.hitMarker = 0; state.hitKill = 0; state.muzzleFlash = 0; state.fireCd = 0; state.knifeSwing = 0;
+    state.projectiles = []; state.tracers = []; state.impacts = []; state.popups = []; state.casings = [];
+    const sp = map.spawns[0] || { x: 0, z: 16, yaw: 0 };
+    p.pos.x = sp.x; p.pos.z = sp.z; p.pos.y = 0; p.vx = 0; p.vz = 0; p.vy = 0;
+    p.yaw = sp.yaw || 0; p.pitch = 0; p.hp = p.maxHp; p.eye = 1.62; p.crouch = false; p.onGround = true;
+    initPlayerLoadout(p);
+    state.bots = spawnTeamBots(map, state.mode);
+    state.flowField = null;
+    if (state.mode === 'bomb') {
+      if (!state.bombSite) state.bombSite = pickBombSite(map);
+      state.flowField = buildFlowField(map, state.bombSite.x, state.bombSite.z);
+      const ts = state.bots.filter(b => b.team === 't');
+      if (ts.length) { ts[0].bomb = true; ts[0].plantT = 0; }
+    }
+    const sub = state.mode === 'bomb'
+      ? 'заложите бомбу или устраните террористов'
+      : 'уничтожьте террористов · ' + WINS_NEEDED + ' побед';
+    showRoundToast('РАУНД ' + state.round, sub, 2200);
     Sound.roundStart();
+    updateHudDom();
   }
 
   function setupOnline(joined) {
@@ -237,7 +479,14 @@ const Game = (() => {
     p.yaw = Number.isFinite(+you.yaw) ? +you.yaw : p.yaw;
     p.pitch = 0;
     p.hp = p.maxHp;
-    p.ammo = MAG_SIZE; p.reserve = MAX_RESERVE;
+    state.weapon = 'rifle'; state.primaryAvail = true;
+    p.slots = {
+      rifle: { ammo: MAG_SIZE, reserve: MAX_RESERVE },
+      pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve },
+      knife: { ammo: 0, reserve: 0 }
+    };
+    p.ammo = MAG_SIZE; p.reserve = MAX_RESERVE; p.mag = WEAPONS.rifle.mag;
+    p.reloadTotal = WEAPONS.rifle.reload; p.reload = 0;
     state.target = +joined.target || TARGET_ONLINE;
     state.kills = +you.kills || 0;
     state.deaths = +you.deaths || 0;
@@ -257,6 +506,25 @@ const Game = (() => {
     banner._t = setTimeout(() => { el.className = 'banner ' + (cls || ''); }, 1900);
   }
 
+  function showRoundToast(title, text, ms) {
+    const el = $('#roundToast'); if (!el) return;
+    const tt = $('#roundToastTitle'), tx = $('#roundToastText');
+    if (tt) tt.textContent = title || '';
+    if (tx) tx.textContent = text || '';
+    el.classList.remove('hidden');
+    clearTimeout(state.roundToastTimer);
+    state.roundToastTimer = setTimeout(() => {
+      const e = $('#roundToast'); if (e) e.classList.add('hidden');
+    }, ms || 2200);
+  }
+  function hideRoundToast() {
+    clearTimeout(state.roundToastTimer);
+    const e = $('#roundToast'); if (e) e.classList.add('hidden');
+  }
+  function hideMatchToast() {
+    const e = $('#matchToast'); if (e) e.classList.add('hidden');
+  }
+
   function feed(html, enemy, cls) {
     const wrap = $('#killfeed');
     if (!wrap) return;
@@ -273,7 +541,7 @@ const Game = (() => {
 
   /* ---------- захват курсора и пауза ---------- */
   function lock() {
-    if (!state.active || state.over || state.paused || state.isTouch) return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.isTouch) return;
     if (document.pointerLockElement === worldCv) return;
     try {
       const res = worldCv.requestPointerLock({ unadjustedMovement: true });
@@ -287,12 +555,13 @@ const Game = (() => {
 
   function updateLockUi() {
     const inFight = state.active && !state.over && !state.paused;
-    const needLock = inFight && !state.isTouch && !state.pointerLocked;
+    const uiFight = inFight && !state.buyOpen;
+    const needLock = uiFight && !state.isTouch && !state.pointerLocked;
     $('#lockHint').classList.toggle('hidden', !needLock);
-    $('#touchUI').classList.toggle('hidden', !(inFight && state.isTouch));
+    $('#touchUI').classList.toggle('hidden', !(uiFight && state.isTouch));
     worldCv.classList.toggle('pointerless', state.pointerLocked || state.isTouch);
     const ch = $('#crosshair');
-    if (!inFight) ch.classList.add('hidden'); else ch.classList.remove('hidden');
+    if (!inFight || state.buyOpen) ch.classList.add('hidden'); else ch.classList.remove('hidden');
   }
 
   document.addEventListener('pointerlockchange', () => {
@@ -300,7 +569,7 @@ const Game = (() => {
     state.pointerLocked = locked;
     updateLockUi();
     if (!state.active || state.over || state.isTouch) return;
-    if (!locked && !state.paused && !state.wantUnlock) setPaused(true);
+    if (!locked && !state.paused && !state.wantUnlock && !state.buyOpen) setPaused(true);
   });
 
   function setPaused(v) {
@@ -330,7 +599,7 @@ const Game = (() => {
     const acc = state.shots ? Math.round(state.hits / state.shots * 100) : 0;
     let txt;
     if (state.mode === 'online') txt = 'Онлайн · убийств: ' + state.kills + ' · смертей: ' + state.deaths + ' · точность: ' + acc + '% · в сети: ' + (state.remotes.size + 1);
-    else txt = 'Раунд ' + state.round + ' · убийств: ' + state.kills + ' · точность: ' + acc + '% · здоровье: ' + Math.ceil(p.hp);
+    else txt = 'Раунд ' + state.round + ' · счёт ' + state.scoreCT + ' : ' + state.scoreT + ' · убийств: ' + state.kills + ' · точность: ' + acc + '% · здоровье: ' + Math.ceil(p.hp);
     $('#pauseStats').textContent = txt;
   }
 
@@ -526,9 +795,12 @@ const Game = (() => {
   /* ---------- оружие ---------- */
   function reload() {
     const p = state.player;
-    if (!p || !state.active || state.paused || state.over || state.dead || state.roundOver) return;
-    if (p.reload > 0 || p.ammo >= MAG_SIZE || p.reserve <= 0) return;
-    if (state.mode === 'solo' && state.phase !== 'fight') return;
+    if (!p || !state.active || state.paused || state.over || state.dead || state.roundOver || state.buyOpen) return;
+    if (state.mode !== 'online' && state.phase !== 'fight') return;
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    if (w.knife) return;
+    if (p.reload > 0 || p.ammo >= w.mag || p.reserve <= 0) return;
+    p.reloadTotal = w.reload || 1;
     p.reload = p.reloadTotal;
     state.ads = false; state.adsTouch = false;
     $('#tAds').classList.remove('ads-on');
@@ -537,8 +809,12 @@ const Game = (() => {
 
   function finishReload() {
     const p = state.player; if (!p) return;
-    const need = Math.min(MAG_SIZE - p.ammo, p.reserve);
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    if (w.knife) return;
+    const need = Math.min(w.mag - p.ammo, p.reserve);
     p.ammo += need; p.reserve -= need;
+    const sl = p.slots && p.slots[state.weapon];
+    if (sl) { sl.ammo = p.ammo; sl.reserve = p.reserve; }
     Sound.reloadDone();
   }
 
@@ -551,12 +827,51 @@ const Game = (() => {
     if (state.casings.length > 18) state.casings.shift();
   }
 
+  function knifeAttack() {
+    const p = state.player; if (!p) return;
+    const w = WEAPONS.knife;
+    state.fireCd = w.fireCd; state.kick = 0.8; state.knifeSwing = 0.32; state.muzzleFlash = 0;
+    Sound.step();
+    if (state.mode === 'online') return;
+    const a = aimAngles();
+    const cosP = Math.cos(a.pitch);
+    const dir = [Math.sin(a.yaw) * cosP, Math.sin(a.pitch), -Math.cos(a.yaw) * cosP];
+    const eye = [p.pos.x, p.pos.y + p.eye, p.pos.z];
+    let best = null, bestD = 1e9, headHit = false;
+    for (const b of state.bots) {
+      if (!b.alive || b.team === 'ct') continue;
+      const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z);
+      if (d > w.range + 0.35) continue;
+      const toChest = [b.x - eye[0], 1.0 - eye[1], b.z - eye[2]];
+      const dl = Math.hypot(toChest[0], toChest[1], toChest[2]) || 1;
+      const tw = rayWorld(state.map, eye, [toChest[0] / dl, toChest[1] / dl, toChest[2] / dl], dl);
+      if (tw < dl - 0.5) continue;
+      const dots = [];
+      for (const pt of [[b.x, 1.67, b.z], [b.x, 1.05, b.z]]) {
+        const v = [pt[0] - eye[0], pt[1] - eye[1], pt[2] - eye[2]];
+        const vl = Math.hypot(v[0], v[1], v[2]) || 1;
+        dots.push((v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / vl);
+      }
+      if (Math.max(dots[0], dots[1]) < 0.55) continue;
+      const head = dots[0] >= 0.88;
+      if (d < bestD) { bestD = d; best = b; headHit = head; }
+    }
+    if (best) {
+      state.hits++; if (headHit) state.headshots++;
+      addImpact([best.x, headHit ? 1.67 : 1.1, best.z], 'blood');
+      damageBot(best, headHit ? w.head : w.damage, headHit, true);
+    }
+  }
+
   function fire() {
     const p = state.player;
-    if (!p || !state.active || state.paused || state.over) return;
-    if (state.mode === 'solo' && state.phase !== 'fight') return;
+    if (!p || !state.active || state.paused || state.over || state.buyOpen) return;
+    if (state.mode !== 'online' && state.phase !== 'fight') return;
     if (state.mode === 'online' && (state.dead || state.roundOver)) return;
+    if (state.mode !== 'online' && state.dead) return;
     if (state.fireCd > 0 || p.reload > 0) return;
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    if (w.knife) { knifeAttack(); return; }
     if (p.ammo <= 0) {
       if (p.reserve > 0) reload();
       else { Sound.empty(); state.fireCd = 0.25; }
@@ -564,9 +879,13 @@ const Game = (() => {
     }
     p.ammo--; state.shots++;
     if (state.mode === 'online') SAVE.shots++;
-    state.fireCd = FIRE_CD; state.muzzleFlash = 0.06; state.kick = 1;
+    else {
+      const sl = p.slots && p.slots[state.weapon];
+      if (sl) sl.ammo = p.ammo;
+    }
+    state.fireCd = w.fireCd; state.muzzleFlash = 0.06; state.kick = 1;
     const adsK = state.adsT;
-    state.recoil = Math.min(1.7, state.recoil + (adsK > 0.5 ? 0.27 : 0.38));
+    state.recoil = Math.min(1.7, state.recoil + (w.id === 'pistol' ? 0.3 : 0.38) * (adsK > 0.5 ? 0.72 : 1));
     state.recoilYaw = clamp(state.recoilYaw + rnd(-1, 1) * 0.008 * (0.4 + state.recoil * 0.6), -0.07, 0.07);
     Sound.shot(adsK > 0.5);
     spawnCasing();
@@ -574,13 +893,14 @@ const Game = (() => {
     const a = aimAngles();
     const cosP = Math.cos(a.pitch);
     let dx = Math.sin(a.yaw) * cosP, dy = Math.sin(a.pitch), dz = -Math.cos(a.yaw) * cosP;
-    const spread = (0.0042 + state.recoil * 0.0058) * (adsK > 0.5 ? 0.42 : 1) * (p.onGround ? 1 : 1.8) * (p.crouch ? 0.72 : 1);
+    const spread = ((w.spread || 0.0042) + state.recoil * 0.0058) * (adsK > 0.5 ? 0.42 : 1) * (p.onGround ? 1 : 1.8) * (p.crouch ? 0.72 : 1);
     dx += rnd(-spread, spread); dy += rnd(-spread, spread); dz += rnd(-spread, spread);
     const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
     const eye = [p.pos.x, p.pos.y + p.eye, p.pos.z];
 
     state.projectiles.push({
-      x: eye[0], y: eye[1], z: eye[2], dx, dy, dz, speed: 220, traveled: 0, maxDist: 175, age: 0, owner: 'local'
+      x: eye[0], y: eye[1], z: eye[2], dx, dy, dz, speed: w.speed || 220, traveled: 0, maxDist: w.range || 175,
+      age: 0, owner: 'local', dmg: w.damage, headDmg: w.head, weapon: w.id
     });
     if (state.mode === 'online' && Net.status === 'online') {
       sendNetInput();
@@ -590,104 +910,207 @@ const Game = (() => {
 
   function jump() {
     const p = state.player;
-    if (!p || !state.active || state.paused || state.over || state.roundOver) return;
+    if (!p || !state.active || state.paused || state.over || state.roundOver || state.buyOpen) return;
     if (state.mode === 'online' && state.dead) return;
+    if (state.mode !== 'online' && (state.dead || state.phase !== 'fight')) return;
     if (!p.onGround) return;
     p.vy = 5.35; p.onGround = false; Sound.jump();
   }
 
-  function damageBot(b, dmg, head) {
-    if (!b.alive) return;
+  function damageBot(b, dmg, head, byPlayer) {
+    if (!b || !b.alive) return;
+    if (state.mode !== 'online' && state.phase !== 'fight') return;
     b.hp -= dmg; b.hitFlash = 0.2;
-    addPopup([b.x, 2.0, b.z], '-' + dmg + (head ? ' ХЕДШОТ' : ''), head ? 'head' : 'dmg');
+    addPopup([b.x, 2.0, b.z], '-' + Math.round(dmg) + (head ? ' ХЕДШОТ' : ''), head ? 'head' : 'dmg');
     if (b.hp <= 0) {
-      b.hp = 0; b.alive = false; b.deadT = 0; state.kills++;
-      state.hitKill = 0.38; Sound.kill();
-      feed('ВЫ → <b>' + esc(b.name) + '</b>' + (head ? ' · ХЕДШОТ' : ''), false);
-      if (state.bots.every(x => !x.alive)) endRound(true);
-    } else {
-      state.hitMarker = 0.16; Sound.hit();
+      b.hp = 0; b.alive = false; b.deadT = 0; b.plantT = 0; b.planting = false;
+      if (byPlayer) {
+        state.kills++;
+        if (state.mode !== 'online') state.money += 300;
+        state.hitKill = 0.38; Sound.kill();
+        feed('ВЫ → <b>' + esc(b.name) + '</b>' + (head ? ' · ХЕДШОТ' : ''), false);
+      } else {
+        Sound.kill();
+        if (b.team === 'ct') feed('<b>ТЕРРОРИСТ</b> → ' + esc(b.name), true);
+        else feed('<b>СОЮЗНИК</b> → ' + esc(b.name) + (head ? ' · ХЕДШОТ' : ''), false);
+      }
+      if (b.bomb) { b.bomb = false; reassignBomb(); }
+    } else if (byPlayer) {
+      state.hitMarker = 0.18; Sound.hit();
     }
   }
 
   function hurtPlayer(dmg) {
     const p = state.player;
-    if (!p || state.over || state.phase !== 'fight') return;
-    p.hp = Math.max(0, p.hp - dmg);
+    if (!p || state.over || state.phase !== 'fight' || state.dead) return;
+    if (state.mode === 'online') return;
+    let d = dmg;
+    if (state.armor > 0) {
+      const absorb = Math.min(state.armor, d * 0.5);
+      state.armor -= absorb; d -= absorb;
+    }
+    p.hp = Math.max(0, p.hp - d);
     state.damageFlash = 1; state.shake = Math.min(1, state.shake + 0.5);
     Sound.hurt();
-    if (p.hp <= 0) endRound(false);
+    if (p.hp <= 0) onPlayerDeath();
   }
 
-  /* ---------- раунды и завершение ---------- */
-  function endRound(win) {
-    if (state.mode !== 'solo' || state.phase !== 'fight') return;
-    if (win) {
-      state.wins++; state.phase = 'inter'; state.roundTime = 3.0;
-      const p = state.player;
-      p.hp = Math.min(p.maxHp, p.hp + 25);
-      p.ammo = MAG_SIZE; p.reserve = Math.min(p.reserve + 60, MAX_RESERVE); p.reload = 0;
-      banner('РАУНД ПРОЙДЕН', 'следующий через 3 секунды', 'win');
-      Sound.roundWin();
-      clearTimeout(state.interTimer);
-      state.interTimer = setTimeout(() => {
-        if (!state.active || state.over || state.mode !== 'solo' || state.phase !== 'inter') return;
-        state.round++;
-        state.roundTime = 90; state.phase = 'fight';
-        state.bots = spawnBots(Math.min(7, 2 + state.round), state.map);
-        banner('РАУНД ' + state.round, 'врагов: ' + state.bots.length, '');
-        Sound.roundStart();
-      }, 3000);
+  function onPlayerDeath() {
+    const p = state.player; if (!p) return;
+    state.dead = true; state.deathBy = 'Террорист';
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
+    p.hp = 0; state.damageFlash = 1; state.shake = 1;
+    Sound.lose();
+    if (state.mode === 'bomb') {
+      if (state.bomb && state.bomb.planted) {
+        showRoundToast('ВЫ УСТРАНЕНЫ', 'БОМБА ПРОДОЛЖАЕТ ТИКАТЬ', 1800);
+      } else {
+        endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
+      }
+      return;
+    }
+    const ctAlive = state.bots.some(b => b.team === 'ct' && b.alive);
+    if (!ctAlive) endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
+    else showRoundToast('ВЫ УСТРАНЕНЫ', 'СОЮЗНИК ПРОДОЛЖАЕТ БОЙ', 1800);
+  }
+
+  /* ---------- бомба и раунды ---------- */
+  function plantBomb(x, z) {
+    if (state.bomb) return;
+    state.bomb = { planted: true, x, z, timer: BOMB_TIMER, defuse: 0 };
+    state.planting = null;
+    state.defuseT = 0; state.defusing = false;
+    for (const b of state.bots) { if (b.team === 't') { b.plantT = 0; b.bomb = false; b.planting = false; } }
+    showRoundToast('БОМБА ЗАЛОЖЕНА', 'РАЗМИНИРУЙТЕ ЗА ' + BOMB_TIMER + ' С · УДЕРЖИВАЙТЕ E', 2200);
+    Sound.roundStart();
+    feed('<b>БОМБА ЗАЛОЖЕНА</b> — подойдите и удерживайте E для разминирования', true);
+  }
+
+  function updateDefuse(dt) {
+    const p = state.player; if (!p) return;
+    const b = state.bomb;
+    if (!b || !b.planted || state.phase !== 'fight' || state.dead) {
+      state.defuseT = 0; state.defusing = false; return;
+    }
+    const need = state.hasDefuse ? DEFUSE_FAST : DEFUSE_TIME;
+    state.defuseNeed = need;
+    const d = Math.hypot(p.pos.x - b.x, p.pos.z - b.z);
+    if (d <= DEFUSE_RADIUS && state.keys.KeyE && !state.buyOpen) {
+      state.defuseT += dt; state.defusing = true;
+      b.defuse = clamp(state.defuseT / need, 0, 1);
+      if (state.defuseT >= need) {
+        state.defuseT = 0; state.defusing = false;
+        endRound('ct', 'БОМБА РАЗМИНИРОВАНА · СПЕЦНАЗ ПОБЕЖДАЕТ');
+      }
     } else {
-      finishMatch();
+      state.defuseT = 0; state.defusing = false; b.defuse = 0;
     }
   }
 
+  function checkRoundEnd() {
+    if (state.mode === 'online' || state.phase !== 'fight' || state.over) return;
+    const tAlive = state.bots.filter(b => b.team === 't' && b.alive).length;
+    const ctAlive = state.bots.filter(b => b.team === 'ct' && b.alive).length;
+    const bomb = state.bomb;
+    if (state.mode === 'bomb') {
+      if (bomb && bomb.planted) {
+        if (bomb.timer <= 0) endRound('t', 'БОМБА ВЗОРВАЛАСЬ · ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
+        return;
+      }
+      if (tAlive === 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ'); return; }
+      if (state.dead) { endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ'); return; }
+      if (state.roundTime <= 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ ПО ВРЕМЕНИ'); return; }
+    } else {
+      if (tAlive === 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ'); return; }
+      if (state.dead && ctAlive === 0) { endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ'); return; }
+      if (state.roundTime <= 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ ПО ВРЕМЕНИ'); return; }
+    }
+  }
+
+  function endRound(winner, reason) {
+    if (state.mode === 'online' || state.phase !== 'fight' || state.over) return;
+    state.phase = 'inter';
+    state.mouseDown = false; state.ads = false; state.adsTouch = false;
+    state.defusing = false; state.defuseT = 0; state.planting = null;
+    if (winner === 'ct') state.scoreCT++; else state.scoreT++;
+    state.money += 2000;
+    const title = 'РАУНД ' + state.round;
+    const txt = reason || (winner === 'ct' ? 'СПЕЦНАЗ ПОБЕЖДАЕТ' : 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
+    showRoundToast(title, txt, 2200);
+    if (winner === 'ct') Sound.roundWin(); else Sound.lose();
+    feed('<b>' + (winner === 'ct' ? 'СПЕЦНАЗ' : 'ТЕРРОРИСТЫ') + '</b> побеждают раунд', winner !== 'ct');
+    if (state.scoreCT >= WINS_NEEDED || state.scoreT >= WINS_NEEDED) {
+      finishMatch();
+      return;
+    }
+    clearTimeout(state.interTimer);
+    state.interTimer = setTimeout(() => {
+      if (!state.active || state.over || state.mode === 'online' || state.phase !== 'inter') return;
+      if (state.scoreCT >= WINS_NEEDED || state.scoreT >= WINS_NEEDED) { finishMatch(); return; }
+      state.round++;
+      startRound();
+    }, 3000);
+  }
+
   function finishMatch() {
-    if (state.mode !== 'solo' || state.over) return;
-    state.over = true; state.phase = 'over'; state.active = false;
-    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.wantUnlock = true;
+    if (state.mode === 'online' || state.over) return;
+    clearTimeout(state.interTimer); clearTimeout(state.roundToastTimer); hideRoundToast();
+    state.over = true; state.phase = 'over'; state.matchEnded = true;
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.buyOpen = false;
+    const bm = $('#buyMenu'); if (bm) bm.classList.add('hidden');
+    state.wantUnlock = true;
     try { if (document.pointerLockElement === worldCv) document.exitPointerLock(); } catch (e) {}
-    Sound.lose();
+    state.pointerLocked = false;
+    const won = state.scoreCT > state.scoreT;
     const acc = state.shots ? Math.round(state.hits / state.shots * 100) : 0;
-    const baseCoins = state.kills * 6 + state.wins * 20 + 15;
+    const baseCoins = state.kills * 10 + state.scoreCT * 60 + (won ? 150 : 40);
     const coins = coinBonus(baseCoins);
-    const gainedXp = addXpToSave(state.kills * 12 + state.wins * 45 + 20);
+    const crystals = 20 + 10 * state.scoreCT;
+    const gainedXp = addXpToSave(state.kills * 12 + state.scoreCT * 55 + (won ? 60 : 15));
     SAVE.coins += coins;
+    SAVE.crystals = Math.max(0, (SAVE.crystals || 0) + crystals);
     SAVE.kills += state.kills; SAVE.shots += state.shots; SAVE.hits += state.hits;
-    SAVE.wins += state.wins;
-    SAVE.bestRound = Math.max(SAVE.bestRound, state.round);
+    SAVE.wins += state.scoreCT;
+    SAVE.bestRound = Math.max(SAVE.bestRound || 0, state.round);
     saveNow();
     if (typeof renderProfile === 'function') renderProfile();
     if (typeof renderMaps === 'function') renderMaps();
 
-    $('#resKills').textContent = state.kills;
-    $('#resAcc').textContent = acc + '%';
-    $('#resRounds').textContent = state.wins;
-    $('#resCoins').textContent = '+' + coins;
-    $('#resXp').textContent = '+' + gainedXp + ' XP';
-    $('#resXpBar').style.width = clamp(SAVE.xp / xpNeedFor(SAVE.level) * 100, 0, 100) + '%';
-    $('#resultsTitle').textContent = state.wins > 0 ? 'Вы продержались ' + state.wins + ' раундов' : 'Раунд 1 провален';
-    $('#resultsKicker').textContent = 'МАТЧ ЗАВЕРШЁН';
+    if (won) Sound.roundWin(); else Sound.lose();
+    const mt = $('#matchToast'); if (mt) mt.classList.remove('hidden');
+    const mtitle = $('#matchTitle');
+    if (mtitle) mtitle.textContent = won ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА ТЕРРОРИСТОВ';
+    const mtext = $('#matchText');
+    if (mtext) {
+      mtext.textContent = 'СЧЁТ ' + state.scoreCT + ' : ' + state.scoreT + ' · УБИТО: ' + state.kills + ' · ТОЧНОСТЬ: ' + acc + '% · +' + coins + ' ◆ · +' + crystals + ' ✦ · +' + gainedXp + ' XP';
+    }
     $('#deathOverlay').classList.add('hidden');
     $('#lockHint').classList.add('hidden');
     $('#touchUI').classList.add('hidden');
     $('#crosshair').classList.add('hidden');
-    $('#results').classList.remove('hidden');
+    $('#results').classList.add('hidden');
+    updateLockUi();
   }
 
   function quit() {
-    clearTimeout(state.interTimer);
+    clearTimeout(state.interTimer); clearTimeout(state.roundToastTimer);
     if (state.active && state.mode === 'online' && Net.status === 'online') {
       Net.leave();
       saveNow();
     }
     state.active = false; state.over = false; state.paused = false; state.launching = false; state.dead = false;
-    state.phase = 'idle'; state.mode = 'solo'; state.roundOver = false;
+    state.phase = 'idle'; state.mode = 'tdm'; state.roundOver = false; state.matchEnded = false;
+    state.buyOpen = false; state.bomb = null; state.bombSite = null; state.planting = null;
+    state.defuseT = 0; state.defusing = false; state.dead = false; state.flowField = null;
+    state.scoreCT = 0; state.scoreT = 0; state.money = 0; state.armor = 0; state.hasDefuse = false;
+    state.kills = 0; state.deaths = 0; state.shots = 0; state.hits = 0; state.headshots = 0;
+    state.weapon = 'rifle'; state.knifeSwing = 0;
     state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.touchMove = { x: 0, y: 0 }; state.touchCrouch = false;
     state.wantUnlock = true;
     if (document.pointerLockElement === worldCv) { try { document.exitPointerLock(); } catch (e) {} }
     state.pointerLocked = false;
+    hideRoundToast(); hideMatchToast();
+    const bm = $('#buyMenu'); if (bm) bm.classList.add('hidden');
     $('#game').classList.add('hidden');
     $('#pause').classList.add('hidden');
     $('#results').classList.add('hidden');
@@ -695,6 +1118,7 @@ const Game = (() => {
     $('#lockHint').classList.add('hidden');
     $('#touchUI').classList.add('hidden');
     $('#loading').classList.add('hidden');
+    $('#banner').className = 'banner';
     LobbyScene.start();
     if (typeof renderProfile === 'function') renderProfile();
     if (typeof renderLobbyFriends === 'function') renderLobbyFriends();
@@ -712,15 +1136,20 @@ const Game = (() => {
   }
 
   function update(dt) {
+    if (state.buyOpen) return;
     const p = state.player;
     if (!p) return;
     const k = state.keys;
-    const alive = state.mode === 'online' ? !state.dead : true;
+    const onlineMode = state.mode === 'online';
+    const alive = onlineMode ? (!state.dead && !state.roundOver) : (state.phase === 'fight' && !state.dead && !state.over);
 
-    if (state.mode === 'solo') {
+    if (!onlineMode) {
       if (state.phase === 'fight') {
-        state.roundTime -= dt;
-        if (state.roundTime <= 0) { state.roundTime = 0; endRound(false); }
+        if (state.mode === 'bomb' && state.bomb && state.bomb.planted) {
+          state.bomb.timer = Math.max(0, state.bomb.timer - dt);
+        } else {
+          state.roundTime = Math.max(0, state.roundTime - dt);
+        }
       }
     } else {
       state.onlineTime += dt;
@@ -742,7 +1171,7 @@ const Game = (() => {
       if (k.KeyA || k.ArrowLeft) mx -= 1;
       if (k.KeyD || k.ArrowRight) mx += 1;
     }
-    if (!alive || state.roundOver || state.mode === 'solo' && state.phase !== 'fight') { mx = 0; mz = 0; }
+    if (!alive || state.roundOver || (!onlineMode && state.phase !== 'fight')) { mx = 0; mz = 0; }
     const mlen = Math.hypot(mx, mz);
     if (mlen > 1) { mx /= mlen; mz /= mlen; }
     const crouch = alive && (k.ControlLeft || k.ControlRight || k.KeyC || state.touchCrouch);
@@ -750,8 +1179,8 @@ const Game = (() => {
     const sprint = !crouch && !p.ads && mz > 0.35 && Math.abs(mx) < 0.75 && (
       state.isTouch ? mlen > 0.92 : !!(k.ShiftLeft || k.ShiftRight));
     let speed = crouch ? 2.3 : (p.ads ? 3.0 : (sprint ? 6.5 : 4.6));
-    if (state.mode === 'online' && state.dead) speed = 0;
-    if (state.mode === 'solo' && state.phase !== 'fight') speed *= 0.55;
+    if (state.dead) speed = 0;
+    if (!onlineMode && state.phase !== 'fight') speed *= 0.55;
 
     const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
     let wx = mx * cosY + mz * sinY;
@@ -763,7 +1192,7 @@ const Game = (() => {
     p.vz = lerp(p.vz, wz * speed, Math.min(1, dt * accel));
     if (Math.abs(p.vx) < 0.01) p.vx = 0;
     if (Math.abs(p.vz) < 0.01) p.vz = 0;
-    if (!(state.mode === 'online' && (state.dead || state.roundOver))) movePlayer(dt);
+    if (alive) movePlayer(dt);
 
     /* прыжок и гравитация */
     p.vy -= 17 * dt;
@@ -794,9 +1223,10 @@ const Game = (() => {
     state.hitKill = Math.max(0, state.hitKill - dt);
     state.shake = Math.max(0, state.shake - dt * 3.2);
     state.damageFlash = Math.max(0, state.damageFlash - dt * 1.7);
+    state.knifeSwing = Math.max(0, state.knifeSwing - dt);
 
     if (state.mouseDown && alive && !state.roundOver && state.fireCd <= 0 && p.reload <= 0) {
-      if (state.mode === 'online' || state.phase === 'fight') fire();
+      if (onlineMode || state.phase === 'fight') fire();
     }
     if (p.reload > 0) {
       p.reload = Math.max(0, p.reload - dt);
@@ -820,8 +1250,13 @@ const Game = (() => {
       }
     }
 
-    if (state.mode === 'solo') updateBots(dt);
-    else if (Net.status === 'online') {
+    if (!onlineMode) {
+      if (state.phase === 'fight') updateBots(dt);
+      if (state.phase === 'fight' && !state.over) {
+        updateDefuse(dt);
+        checkRoundEnd();
+      }
+    } else if (Net.status === 'online') {
       state.netAcc += dt;
       if (state.netAcc >= 0.05) { state.netAcc = 0; if (!state.dead) sendNetInput(); }
     }
@@ -842,9 +1277,9 @@ const Game = (() => {
         let bestT = null, hitBot = null, head = false;
         const tw = rayWorld(map, o, d, step + 0.03);
         if (tw < step + 0.03) bestT = tw;
-        if (state.mode === 'solo') {
+        if (state.mode !== 'online') {
           for (const bot of state.bots) {
-            if (!bot.alive) continue;
+            if (!bot.alive || bot.team === 'ct') continue;
             const th = raySphere(o, d, [bot.x, 1.67, bot.z], 0.27);
             const tb = rayAABB(o, d, [bot.x - 0.42, 0.02, bot.z - 0.42], [bot.x + 0.42, 1.52, bot.z + 0.42]);
             if (th != null && th <= step + 0.02 && (bestT == null || th < bestT)) { bestT = th; hitBot = bot; head = true; }
@@ -858,7 +1293,8 @@ const Game = (() => {
           if (hitBot) {
             state.hits++; if (head) state.headshots++;
             addImpact(hp, 'blood');
-            damageBot(hitBot, head ? 100 : 32, head);
+            const dmg = head ? (b.headDmg || 100) : (b.dmg || 32);
+            damageBot(hitBot, dmg, head, true);
           } else {
             addImpact(hp, 'spark');
           }
@@ -886,65 +1322,152 @@ const Game = (() => {
     }
   }
 
+  function pickTarget(b, p, playerAlive) {
+    const map = state.map;
+    const ex = b.x, ey = 1.55, ez = b.z;
+    let best = null, bestScore = 1e9;
+    const consider = (tx, ty, tz, kind, botRef) => {
+      const dx = tx - ex, dy = ty - ey, dz = tz - ez;
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      const d2 = Math.hypot(tx - b.x, tz - b.z);
+      if (d2 > 34) return;
+      const tw = rayWorld(map, [ex, ey, ez], [dx / dl, dy / dl, dz / dl], dl);
+      const los = tw >= dl - 0.45;
+      const score = d2 + (los ? 0 : 30);
+      if (score < bestScore) {
+        bestScore = score;
+        best = { kind, bot: botRef, x: tx, y: ty, z: tz, dist: d2, los };
+      }
+    };
+    if (b.team === 't') {
+      if (playerAlive) consider(p.pos.x, p.pos.y + p.eye - 0.1, p.pos.z, 'player', null);
+      for (const a of state.bots) if (a.alive && a.team === 'ct') consider(a.x, 1.3, a.z, 'bot', a);
+    } else {
+      for (const e of state.bots) if (e.alive && e.team === 't') consider(e.x, 1.3, e.z, 'bot', e);
+    }
+    return best;
+  }
+
+  function botShoot(b, target) {
+    const map = state.map;
+    const dx = target.x - b.x, dz = target.z - b.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const nx = dx / dist, nz = dz / dist;
+    const muzzle = [b.x + nx * 0.62, 1.36, b.z + nz * 0.62];
+    const toT = [target.x, target.y + rnd(-0.25, 0.12), target.z];
+    const d2 = [toT[0] - muzzle[0], toT[1] - muzzle[1], toT[2] - muzzle[2]];
+    const l2 = Math.hypot(d2[0], d2[1], d2[2]) || 1;
+    d2[0] /= l2; d2[1] /= l2; d2[2] /= l2;
+    const tw = rayWorld(map, muzzle, d2, l2);
+    const end = [muzzle[0] + d2[0] * tw, muzzle[1] + d2[1] * tw, muzzle[2] + d2[2] * tw];
+    state.tracers.push({ a: muzzle, b: end, t: 0.16, max: 0.16, enemy: b.team === 't', seed: Math.random() * 100 });
+    Sound.enemyShot(dist);
+    const chance = clamp(0.52 - dist * 0.012, 0.16, 0.46);
+    if (tw >= l2 - 0.4 && Math.random() < chance) {
+      const dmg = Math.round(rnd(20, 30));
+      if (target.kind === 'player') hurtPlayer(dmg);
+      else if (target.bot && target.bot.alive) damageBot(target.bot, dmg, false, false);
+    }
+  }
+
   function updateBots(dt) {
     const p = state.player, map = state.map;
-    const eyeP = [p.pos.x, p.pos.y + p.eye - 0.1, p.pos.z];
+    const playerAlive = !state.dead && p.hp > 0;
+    const fight = state.phase === 'fight' && !state.over;
+    state.planting = null;
+    const site = state.bombSite;
+    if (state.mode === 'bomb' && !state.bomb && !state.bots.some(b => b.alive && b.team === 't' && b.bomb)) reassignBomb();
+
     for (const b of state.bots) {
       if (!b.alive) { b.deadT += dt; continue; }
       b.hitFlash = Math.max(0, b.hitFlash - dt);
-      const dx = p.pos.x - b.x, dz = p.pos.z - b.z;
-      const dist = Math.hypot(dx, dz) || 0.001;
-      b.yaw = Math.atan2(dx, dz);
+      b.planting = false;
 
-      const eyeB = [b.x, 1.55, b.z];
-      const dirB = [eyeP[0] - eyeB[0], eyeP[1] - eyeB[1], eyeP[2] - eyeB[2]];
-      const dl = Math.hypot(dirB[0], dirB[1], dirB[2]) || 1;
-      dirB[0] /= dl; dirB[1] /= dl; dirB[2] /= dl;
-      const tWall = rayWorld(map, eyeB, dirB, dl);
-      const los = tWall >= dl - 0.45 && dist < 27;
-      let tx = b.x, tz = b.z;
+      const target = pickTarget(b, p, playerAlive);
+      if (target) b.yaw = Math.atan2(target.x - b.x, target.z - b.z);
+      const sees = !!(target && target.los && target.dist < 27);
 
-      if (los && state.phase === 'fight' && !state.over) {
+      if (sees && fight) {
         b.react = Math.max(0, b.react - dt);
-        const want = 7 + (b.id % 3) * 2.4;
-        const k2 = dist > want ? 1 : (dist < want - 3 ? -0.8 : 0);
-        const nx = dx / dist, nz = dz / dist;
-        tx = b.x + nx * k2 * 2.2 + (-nz) * b.strafe * 2.0;
-        tz = b.z + nz * k2 * 2.2 + nx * b.strafe * 2.0;
         if (b.react <= 0) {
           b.fireCd -= dt;
           if (b.fireCd <= 0) {
-            b.fireCd = rnd(0.5, 1.08);
-            const muzzle = [b.x + nx * 0.62, 1.36, b.z + nz * 0.62];
-            const toP = [p.pos.x, p.pos.y + p.eye + rnd(-0.25, 0.12), p.pos.z];
-            const d2 = [toP[0] - muzzle[0], toP[1] - muzzle[1], toP[2] - muzzle[2]];
-            const l2 = Math.hypot(d2[0], d2[1], d2[2]) || 1;
-            d2[0] /= l2; d2[1] /= l2; d2[2] /= l2;
-            const tw = rayWorld(map, muzzle, d2, l2);
-            const end = [muzzle[0] + d2[0] * tw, muzzle[1] + d2[1] * tw, muzzle[2] + d2[2] * tw];
-            state.tracers.push({ a: muzzle, b: end, t: 0.16, max: 0.16, enemy: true, seed: Math.random() * 100 });
-            Sound.enemyShot(dist);
-            const chance = clamp(0.60 - dist * 0.014, 0.2, 0.56);
-            if (tw >= l2 - 0.4 && Math.random() < chance) hurtPlayer(rnd(6, 12));
+            b.fireCd = rnd(0.55, 1.1);
+            botShoot(b, target);
+            if (state.phase !== 'fight' || state.over) return;
           }
         }
-      } else {
-        b.wpT -= dt;
-        if (!b.wp || b.wpT <= 0) {
-          b.wpT = rnd(3.2, 6.5);
-          const cand = map.spawns[Math.floor(Math.random() * map.spawns.length)];
-          b.wp = { x: cand.x + rnd(-2, 2), z: cand.z + rnd(-2, 2) };
-          if (!validSpot(map, b.wp.x, b.wp.z, 0.5)) b.wp = { x: cand.x, z: cand.z };
-        }
-        tx = b.wp.x; tz = b.wp.z;
-        if (Math.hypot(tx - b.x, tz - b.z) < 1.3) b.wpT = 0;
       }
 
-      const mdx = tx - b.x, mdz = tz - b.z, ml = Math.hypot(mdx, mdz);
-      if (ml > 0.35) {
-        const sp = b.speed * (state.phase === 'fight' ? 1 : 0.45) * (los ? 0.85 : 1);
-        b.x += (mdx / ml) * sp * dt; b.z += (mdz / ml) * sp * dt;
-        resolveMove(map.boxes, b, 0.42);
+      let tx = null, tz = null;
+      const planted = state.mode === 'bomb' && state.bomb && state.bomb.planted;
+      if (state.mode === 'bomb' && site) {
+        if (!planted && b.bomb) {
+          const dSite = Math.hypot(site.x - b.x, site.z - b.z);
+          if (dSite <= SITE_RADIUS) {
+            b.planting = true;
+            if (fight) b.plantT += dt;
+            state.planting = { x: b.x, z: b.z, t: b.plantT, total: PLANT_TIME };
+            if (b.plantT >= PLANT_TIME && fight) {
+              plantBomb(b.x, b.z);
+              if (state.phase !== 'fight' || state.over) return;
+            }
+            tx = b.x; tz = b.z;
+          } else {
+            b.plantT = 0;
+            tx = site.x; tz = site.z;
+          }
+        } else if (!planted) {
+          const ang = b.id * 2.1 + 0.4;
+          const px = site.x + Math.cos(ang) * 3.0, pz = site.z + Math.sin(ang) * 3.0;
+          const ap = validSpot(map, px, pz, 0.5) ? { x: px, z: pz } : site;
+          if (Math.hypot(ap.x - b.x, ap.z - b.z) > 1.6) { tx = ap.x; tz = ap.z; }
+        } else {
+          const dSite = Math.hypot(site.x - b.x, site.z - b.z);
+          if (dSite > 7 && !sees) { tx = site.x; tz = site.z; }
+        }
+      }
+
+      if (tx == null) {
+        if (sees && target) {
+          const dx = target.x - b.x, dz = target.z - b.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const want = 7 + (b.id % 3) * 2.4;
+          const k2 = dist > want ? 1 : (dist < want - 3 ? -0.8 : 0);
+          const nx = dx / dist, nz = dz / dist;
+          tx = b.x + nx * k2 * 2.2 + (-nz) * b.strafe * 2.0;
+          tz = b.z + nz * k2 * 2.2 + nx * b.strafe * 2.0;
+        } else if (state.mode === 'bomb' && site) {
+          tx = site.x; tz = site.z;
+        } else {
+          b.wpT -= dt;
+          if (!b.wp || b.wpT <= 0) {
+            b.wpT = rnd(3.2, 6.5);
+            const cand = map.spawns[Math.floor(Math.random() * map.spawns.length)];
+            b.wp = { x: cand.x + rnd(-2, 2), z: cand.z + rnd(-2, 2) };
+            if (!validSpot(map, b.wp.x, b.wp.z, 0.5)) b.wp = { x: cand.x, z: cand.z };
+          }
+          tx = b.wp.x; tz = b.wp.z;
+          if (Math.hypot(tx - b.x, tz - b.z) < 1.3) b.wpT = 0;
+        }
+      }
+
+      if (tx != null && !b.planting) {
+        let mdx = tx - b.x, mdz = tz - b.z, ml = Math.hypot(mdx, mdz);
+        let useFlow = false;
+        if (state.mode === 'bomb' && state.flowField) {
+          if (!planted) useFlow = !sees || b.bomb;
+          else useFlow = !sees && Math.hypot(site.x - b.x, site.z - b.z) > 7;
+        }
+        if (useFlow) {
+          const fd = flowDir(state.flowField, b.x, b.z);
+          if (fd) { mdx = fd.x; mdz = fd.z; ml = 1; }
+        }
+        if (ml > 0.3) {
+          const sp = b.speed * (fight ? 1 : 0.45) * (sees ? 0.9 : 1);
+          b.x += (mdx / ml) * sp * dt; b.z += (mdz / ml) * sp * dt;
+          resolveMove(map.boxes, b, 0.42);
+        }
       }
       b.x = clamp(b.x, -map.size + 1.5, map.size - 1.5);
       b.z = clamp(b.z, -map.size + 1.5, map.size - 1.5);
@@ -956,6 +1479,16 @@ const Game = (() => {
       }
       if (Math.random() < dt * 0.3) b.strafe *= -1;
     }
+  }
+
+  function applyCrosshair() {
+    const ch = $('#crosshair'); if (!ch) return;
+    const c = (SAVE.settings && SAVE.settings.cross) || { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true };
+    ch.style.setProperty('--ch-color', c.color || '#f3f7fc');
+    ch.style.setProperty('--ch-len', (Number.isFinite(+c.size) ? +c.size : 8) + 'px');
+    ch.style.setProperty('--ch-thick', (Number.isFinite(+c.thick) ? +c.thick : 2) + 'px');
+    ch.style.setProperty('--ch-gap', (Number.isFinite(+c.gap) ? +c.gap : 7) + 'px');
+    ch.classList.toggle('no-dot', !c.dot);
   }
 
   function updateHudDom() {
@@ -976,26 +1509,35 @@ const Game = (() => {
       $('#roundLabel').textContent = 'РАУНД';
       $('#roundNum').textContent = state.round;
       $('#enemyLabel').textContent = 'ВРАГИ';
-      const total = state.bots.length, aliveN = state.bots.filter(b => b.alive).length;
-      $('#enemiesLeft').textContent = aliveN + '/' + total;
-      $('#timerBox').textContent = state.phase === 'inter' ? '00:0' + Math.max(0, Math.ceil(state.roundTime)) : fmtTime(state.roundTime);
-      $('#timerBox').classList.toggle('low', state.phase === 'fight' && state.roundTime < 15);
-      $('#scoreStrip').textContent = 'СЧЁТ ' + state.wins + ' : ' + state.losses + ' · ТОЧНОСТЬ: ' + acc + '%';
+      const enemies = state.bots.filter(b => b.team === 't');
+      $('#enemiesLeft').textContent = enemies.filter(b => b.alive).length;
+      if (state.mode === 'bomb' && state.bomb && state.bomb.planted) {
+        $('#timerBox').textContent = fmtTime(state.bomb.timer);
+        $('#timerBox').classList.toggle('low', state.bomb.timer < 10);
+      } else {
+        $('#timerBox').textContent = fmtTime(state.roundTime);
+        $('#timerBox').classList.toggle('low', state.phase === 'fight' && state.roundTime < 15);
+      }
+      $('#scoreStrip').textContent = 'СПЕЦНАЗ ' + state.scoreCT + ' : ' + state.scoreT + ' ТЕРРОРИСТЫ · УБИТО: ' + state.kills;
     }
 
     const hp = online && state.dead ? 0 : Math.ceil(p.hp);
     $('#hpNum').textContent = hp;
     $('#hpBar').style.width = clamp(hp, 0, 100) + '%';
     $('#hpBar').classList.toggle('low', hp < 40);
-    const ammo = Math.max(0, p.ammo);
+    const armorEl = $('#armorNum');
+    if (armorEl) armorEl.textContent = Math.ceil(state.armor || 0);
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const ammo = w.knife ? 0 : Math.max(0, p.ammo);
     $('#ammoNow').textContent = ammo;
-    $('#ammoNow').classList.toggle('low', ammo <= 5);
-    $('#ammoMax').textContent = p.reserve;
+    $('#ammoNow').classList.toggle('low', !w.knife && ammo <= Math.max(1, Math.floor((w.mag || 1) * 0.2)));
+    $('#ammoMax').textContent = w.knife ? 0 : p.reserve;
     const sk = SKINS[SAVE.equipped] || SKINS.ash;
-    $('#weaponName').textContent = 'S3-ШТУРМ · ' + sk.name.toUpperCase();
+    $('#weaponName').textContent = w.name + ' · ' + sk.name.toUpperCase();
 
     let hint = '';
     if (p.reload > 0) hint = 'ПЕРЕЗАРЯДКА…';
+    else if (w.knife) hint = 'ЛКМ — УДАР НОЖОМ';
     else if (ammo === 0 && p.reserve > 0) hint = 'R — ПЕРЕЗАРЯДКА';
     else if (ammo === 0 && p.reserve <= 0) hint = 'ПАТРОНЫ ЗАКОНЧИЛИСЬ';
     else if (p.ads || state.adsTouch) hint = 'ПРИЦЕЛ';
@@ -1011,7 +1553,12 @@ const Game = (() => {
     ch.classList.toggle('hit', state.hitMarker > 0);
     ch.classList.toggle('kill', state.hitKill > 0);
     ch.classList.toggle('ads', state.adsT > 0.55);
-    ch.style.setProperty('--gap', (6.5 + state.recoil * 9 + (Math.hypot(p.vx, p.vz) > 2 ? 2.5 : 0) + (p.onGround ? 0 : 5)) + 'px');
+    const cross = (SAVE.settings && SAVE.settings.cross) || {};
+    const baseGap = Number.isFinite(+cross.gap) ? +cross.gap : 7;
+    const moving = Math.hypot(p.vx, p.vz) > 2;
+    const chGap = baseGap + state.recoil * 8 + (moving ? 2 : 0) + (p.onGround ? 0 : 4);
+    ch.style.setProperty('--ch-gap', Math.round(chGap * 100) / 100 + 'px');
+    ch.style.setProperty('--gap', (6.5 + state.recoil * 9 + (moving ? 2.5 : 0) + (p.onGround ? 0 : 5)) + 'px');
 
     const dOverlay = $('#deathOverlay');
     if (online && state.dead) {
@@ -1049,10 +1596,25 @@ const Game = (() => {
     }
     drawDecor(renderer, map);
 
-    if (state.mode === 'solo') {
+    if (state.mode !== 'online') {
       for (const b of state.bots) {
         if (b.alive) drawCharacter(renderer, b, b.skin, b.hitFlash > 0, false);
         else if (b.deadT < 7) drawDeadCharacter(renderer, b, b.skin);
+      }
+      const nowMs = performance.now();
+      if (state.mode === 'bomb' && state.bombSite && (!state.bomb || !state.bomb.planted)) {
+        const s = state.bombSite;
+        const pulse = 0.5 + 0.5 * Math.abs(Math.sin(nowMs * 0.003));
+        renderer.box(s.x, 0.06, s.z, 4.0, 0.08, 4.0, [0.45 * pulse + 0.2, 0.16 * pulse, 0.05], 0, 0.35 + 0.4 * pulse);
+        renderer.box(s.x, 0.12, s.z, 2.0, 0.05, 2.0, [0.98, 0.44, 0.1], 0, 0.7);
+        renderer.box(s.x, 1.6, s.z, 0.09, 3.2, 0.09, [0.98, 0.5, 0.14], 0, 0.55);
+      }
+      if (state.mode === 'bomb' && state.bomb && state.bomb.planted) {
+        const bmb = state.bomb;
+        const blink = 0.5 + 0.5 * Math.abs(Math.sin(nowMs * 0.008));
+        renderer.box(bmb.x, 0.22, bmb.z, 0.55, 0.42, 0.55, [0.95 * blink, 0.12 * blink, 0.09 * blink], 0.45, 0.9);
+        renderer.box(bmb.x, 1.1, bmb.z, 0.09, 1.9, 0.09, [1.0, 0.24, 0.16], 0, 0.95);
+        renderer.box(bmb.x, 2.15, bmb.z, 0.32, 0.32, 0.32, [1.0 * blink, 0.3 * blink, 0.2 * blink], nowMs * 0.001, 0.95);
       }
     } else {
       for (const rp of state.remotes.values()) {
@@ -1068,7 +1630,9 @@ const Game = (() => {
 
   function drawCharacter(r, c, skinId, flash, isRemote) {
     const skin = SKINS[skinId] || SKINS.ash;
-    const [ar, ag, ab] = hexToRgb(skin.c2).map(v => v / 255);
+    let [ar, ag, ab] = hexToRgb(skin.c2).map(v => v / 255);
+    if (c.team === 'ct') { ar = 0.20; ag = 0.78; ab = 0.98; }
+    else if (c.team === 't') { ar = 0.98; ag = 0.32; ab = 0.16; }
     const x = c.x, y = c.y || 0, z = c.z, yaw = c.yaw || 0, cr = c.crouch ? 0.72 : 1;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const body = flash ? [1, 0.72, 0.5] : [0.21, 0.25, 0.33];
@@ -1125,9 +1689,11 @@ const Game = (() => {
     if (!p || !vp) return;
 
     /* подписи и здоровье целей */
-    const targets = state.mode === 'solo' ? state.bots : Array.from(state.remotes.values());
+    const targets = state.mode === 'online' ? Array.from(state.remotes.values()) : state.bots;
     for (const t of targets) {
       if (!t.alive) continue;
+      const ally = t.team === 'ct';
+      const enemyTeam = t.team === 't';
       const tp = [t.x, (t.crouch ? 1.78 : 2.12), t.z];
       const hp = M4.project(vp, tp, W, H);
       if (!hp || hp[2] > 75 || hp[0] < -80 || hp[0] > W + 80 || hp[1] < -40 || hp[1] > H + 40) continue;
@@ -1137,9 +1703,9 @@ const Game = (() => {
       ctx.globalAlpha = alpha;
       ctx.fillStyle = 'rgba(5,9,14,.72)';
       ctx.fillRect(hp[0] - w / 2 - 1, hp[1] - 1, w + 2, 6);
-      ctx.fillStyle = t.hp > 50 ? '#ff5b67' : '#ffb14d';
+      ctx.fillStyle = ally ? (t.hp > 50 ? '#38d0ff' : '#ffb14d') : (t.hp > 50 ? '#ff5b67' : '#ffb14d');
       ctx.fillRect(hp[0] - w / 2, hp[1], w * clamp(t.hp / 100, 0, 1), 4);
-      ctx.fillStyle = 'rgba(232,240,250,.95)';
+      ctx.fillStyle = ally ? '#7fe3ff' : (enemyTeam ? '#ff8a7d' : 'rgba(232,240,250,.95)');
       ctx.font = '700 10px Bahnschrift, Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 4;
@@ -1147,6 +1713,8 @@ const Game = (() => {
       ctx.fillText(label.slice(0, 24), hp[0], hp[1] - 6);
       ctx.restore();
     }
+
+    drawRoundOverlay(ctx, W, H);
 
     /* трассеры чужих выстрелов */
     for (const tr of state.tracers) {
@@ -1274,6 +1842,45 @@ const Game = (() => {
     }
   }
 
+  function drawRoundOverlay(ctx, W, H) {
+    if (state.mode === 'online') return;
+    const lines = [];
+    if (state.mode === 'bomb' && state.planting && state.planting.t > 0 && state.phase === 'fight') {
+      lines.push({ label: 'ЗАКЛАДКА БОМБЫ', frac: clamp(state.planting.t / (state.planting.total || PLANT_TIME), 0, 1), col: '#ff8a3c' });
+    }
+    if (state.mode === 'bomb' && state.bomb && state.bomb.planted && state.phase === 'fight') {
+      const need = state.hasDefuse ? DEFUSE_FAST : DEFUSE_TIME;
+      if (state.defuseT > 0) {
+        lines.push({ label: 'РАЗМИНИРОВАНИЕ' + (state.hasDefuse ? ' · НАБОР ×2' : ''), frac: clamp(state.defuseT / (state.defuseNeed || need), 0, 1), col: '#5af09a' });
+      } else if (!state.dead) {
+        const p = state.player;
+        if (p && Math.hypot(p.pos.x - state.bomb.x, p.pos.z - state.bomb.z) <= DEFUSE_RADIUS) {
+          lines.push({ label: 'УДЕРЖИВАЙТЕ E — РАЗМИНИРОВАНИЕ ' + (state.hasDefuse ? '2 С' : '4 С'), frac: 0, col: '#5af09a', hintOnly: true });
+        }
+      }
+    }
+    if (!lines.length) return;
+    let y = H * 0.15;
+    for (const ln of lines) {
+      const bw = Math.min(300, W * 0.55), bx = W / 2 - bw / 2;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = '800 12px Bahnschrift, Segoe UI, sans-serif';
+      ctx.fillStyle = 'rgba(5,9,14,.72)';
+      ctx.fillRect(bx - 2, y - 13, bw + 4, ln.hintOnly ? 26 : 34);
+      ctx.fillStyle = ln.col;
+      ctx.fillText(ln.label, W / 2, y + 1);
+      if (!ln.hintOnly) {
+        ctx.fillStyle = 'rgba(255,255,255,.15)';
+        ctx.fillRect(bx, y + 8, bw, 7);
+        ctx.fillStyle = ln.col;
+        ctx.fillRect(bx, y + 8, bw * clamp(ln.frac, 0, 1), 7);
+      }
+      ctx.restore();
+      y += 44;
+    }
+  }
+
   /* ---------- оружие от первого лица ---------- */
   function rr(ctx, x, y, w, h, r, fill) {
     ctx.beginPath();
@@ -1294,6 +1901,9 @@ const Game = (() => {
 
   function drawWeapon(ctx, W, H) {
     const p = state.player; if (!p) return;
+    const wid = state.weapon || 'rifle';
+    if (wid === 'knife') { drawKnife(ctx, W, H); return; }
+    if (wid === 'pistol') { drawPistol(ctx, W, H); return; }
     const skin = SKINS[SAVE.equipped] || SKINS.ash;
     const ads = state.adsT;
     const scale = clamp(Math.min(W / 1450, H / 760), 0.5, 1.16) * (1 - 0.05 * ads);
@@ -1408,15 +2018,224 @@ const Game = (() => {
     ctx.restore();
   }
 
+  function drawPistol(ctx, W, H) {
+    const p = state.player; if (!p) return;
+    const skin = SKINS[SAVE.equipped] || SKINS.ash;
+    const ads = state.adsT;
+    const scale = clamp(Math.min(W / 1450, H / 760), 0.5, 1.16) * (1 - 0.03 * ads);
+    const move = Math.min(1, Math.hypot(p.vx, p.vz) / 5);
+    const breathe = Math.sin(performance.now() * 0.0017) * 2.0;
+    const swayX = Math.sin(state.bob) * 8 * scale * move;
+    const swayY = Math.abs(Math.cos(state.bob)) * 6 * scale * move + breathe * scale * (1 - ads * 0.6);
+    const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
+    const dip = p.reload > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 120 * scale : 0;
+    const kick = state.kick;
+    const hipX = W * 0.60, hipY = H - 150 * scale;
+    const adsX = W / 2 - 80 * scale, adsY = H / 2 + 26 * scale;
+    const baseX = lerp(hipX, adsX, ads) + swayX - kick * 10 * scale;
+    const baseY = lerp(hipY, adsY, ads) + swayY + dip + kick * 12 * scale;
+    ctx.save();
+    ctx.translate(baseX, baseY);
+    ctx.scale(scale, scale);
+    ctx.translate(90, 60);
+    ctx.rotate(lerp(-0.03, 0, ads) - kick * 0.03 + (reloadK > 0 ? Math.sin(reloadK * Math.PI) * 0.5 : 0));
+    ctx.translate(-90, -60);
+    const gBody = ctx.createLinearGradient(0, 0, 190, 140);
+    gBody.addColorStop(0, skin.hi); gBody.addColorStop(0.4, skin.c2); gBody.addColorStop(1, skin.c1);
+    const gDark = ctx.createLinearGradient(0, 10, 0, 160);
+    gDark.addColorStop(0, '#4b5667'); gDark.addColorStop(0.5, '#232a35'); gDark.addColorStop(1, '#0e1218');
+    poly(ctx, [14, 66, 52, 60, 44, 150, 10, 156], gDark);
+    poly(ctx, [20, 74, 34, 72, 28, 140, 16, 142], 'rgba(255,255,255,.12)');
+    poly(ctx, [30, 22, 178, 12, 186, 44, 36, 58], gBody);
+    poly(ctx, [42, 27, 168, 18, 170, 26, 44, 36], 'rgba(255,255,255,.24)');
+    rr(ctx, 176, 24, 22, 16, 3, gDark);
+    ctx.strokeStyle = '#131920'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(58, 62); ctx.quadraticCurveTo(86, 86, 104, 54); ctx.stroke();
+    rr(ctx, 46, 12, 12, 10, 2, gDark);
+    rr(ctx, 162, 4, 10, 10, 2, gDark);
+    ctx.fillStyle = 'rgba(6,10,15,.75)';
+    for (let i = 0; i < 5; i++) ctx.fillRect(64 + i * 20, 26 - i * 0.8, 4, 22);
+    if (state.muzzleFlash > 0) {
+      const a = clamp(state.muzzleFlash / 0.06, 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+      ctx.translate(204, 30);
+      const gr = ctx.createRadialGradient(0, 0, 2, 0, 0, 54);
+      gr.addColorStop(0, 'rgba(255,248,214,.98)');
+      gr.addColorStop(0.3, 'rgba(255,188,86,.82)');
+      gr.addColorStop(1, 'rgba(255,110,20,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(0, 0, 54, 0, TAU); ctx.fill();
+      poly(ctx, [-4, 0, 44, -18, 20, -2, 58, 2, 22, 6, 42, 20], 'rgba(255,246,214,.92)');
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawKnife(ctx, W, H) {
+    const p = state.player; if (!p) return;
+    const skin = SKINS[SAVE.equipped] || SKINS.ash;
+    const ads = state.adsT;
+    const scale = clamp(Math.min(W / 1450, H / 760), 0.5, 1.16);
+    const move = Math.min(1, Math.hypot(p.vx, p.vz) / 5);
+    const swayX = Math.sin(state.bob) * 12 * scale * move;
+    const swayY = Math.abs(Math.cos(state.bob)) * 9 * scale * move;
+    const swingT = state.knifeSwing > 0 ? 1 - state.knifeSwing / 0.32 : 0;
+    const sw = state.knifeSwing > 0 ? Math.sin(clamp(swingT, 0, 1) * Math.PI) : 0;
+    const baseX = W * 0.80 + swayX - sw * 220 * scale;
+    const baseY = H - 120 * scale + swayY + sw * 40 * scale;
+    ctx.save();
+    ctx.translate(baseX, baseY);
+    ctx.scale(scale, scale);
+    ctx.translate(60, 150);
+    ctx.rotate(-0.55 + sw * 1.15 - ads * 0.25);
+    ctx.translate(-60, -150);
+    poly(ctx, [46, 128, 66, 118, 92, 176, 72, 190], '#141a22');
+    poly(ctx, [52, 130, 62, 125, 82, 172, 72, 180], 'rgba(255,255,255,.12)');
+    poly(ctx, [64, 108, 110, 96, 112, 114, 68, 128], '#2c333f');
+    const gB = ctx.createLinearGradient(80, 110, 250, 20);
+    gB.addColorStop(0, '#7c8798'); gB.addColorStop(0.45, '#dfe7f2'); gB.addColorStop(1, '#ffffff');
+    poly(ctx, [90, 104, 236, 22, 262, 34, 116, 122], gB);
+    poly(ctx, [96, 106, 236, 26, 244, 30, 108, 112], 'rgba(255,255,255,.7)');
+    ctx.strokeStyle = skin.c2; ctx.lineWidth = 3; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.moveTo(104, 100); ctx.lineTo(224, 34); ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (sw > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = sw * 0.55;
+      ctx.strokeStyle = '#bfe9ff'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(60, 150, 150, -1.5, -0.4); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   /* ---------- цикл ---------- */
   function loop(now) {
     if (!state.active) { loopRunning = false; return; }
     const dt = Math.min(0.05, Math.max(0.001, (now - state.lastT) / 1000 || 0.016));
     state.lastT = now;
-    if (!state.paused && !state.over) update(dt);
+    if (!state.paused && !state.over && !state.buyOpen) update(dt);
     drawWorld();
     drawHud();
     requestAnimationFrame(loop);
+  }
+
+  /* ---------- магазин в бою ---------- */
+  const BUY_ITEMS = ['rifle', 'pistol', 'knife', 'ammo', 'armor', 'defuse'];
+
+  function buyInfo(id) {
+    const p = state.player;
+    if (!p || state.mode === 'online') return null;
+    const money = state.money;
+    if (id === 'rifle') {
+      const prim = primaryWeaponId();
+      if (state.primaryAvail) {
+        const inHand = state.weapon === prim;
+        return { price: 0, money: inHand ? 'В РУКАХ' : 'В НАЛИЧИИ', label: inHand ? 'ВИНТОВКА · В РУКАХ' : 'ЭКИПИРОВАТЬ ВИНТОВКУ', disabled: inHand };
+      }
+      return { price: WEAPONS.rifle.price, money: '◆ ' + WEAPONS.rifle.price, label: 'КУПИТЬ ВИНТОВКУ', disabled: money < WEAPONS.rifle.price };
+    }
+    if (id === 'pistol') {
+      const sl = p.slots && p.slots.pistol ? p.slots.pistol : { ammo: 0, reserve: 0 };
+      const full = sl.ammo >= WEAPONS.pistol.mag && sl.reserve >= WEAPONS.pistol.reserve;
+      return { price: 300, money: '◆ 300', label: full ? 'ПИСТОЛЕТ · ЭКИПИРОВАТЬ' : 'ПИСТОЛЕТ · ПАТРОНЫ 12/60', disabled: money < 300 || (full && state.weapon === 'pistol') };
+    }
+    if (id === 'knife') {
+      return { price: 200, money: '◆ 200', label: 'БОЕВОЙ НОЖ', disabled: money < 200 || state.weapon === 'knife' };
+    }
+    if (id === 'ammo') {
+      const prim = primaryWeaponId();
+      let full = true;
+      if (state.primaryAvail && p.slots && p.slots[prim]) {
+        const w = WEAPONS[prim], s = p.slots[prim];
+        if (s.ammo < w.mag || s.reserve < w.reserve) full = false;
+      }
+      const sp = p.slots && p.slots.pistol;
+      if (sp && (sp.ammo < WEAPONS.pistol.mag || sp.reserve < WEAPONS.pistol.reserve)) full = false;
+      return { price: 150, money: '◆ 150', label: 'БОЕПРИПАСЫ · ПОЛНЫЙ БОЕЗАПАС', disabled: money < 150 || full };
+    }
+    if (id === 'armor') {
+      return { price: 500, money: '◆ 500', label: 'БРОНЕЖИЛЕТ · +100', disabled: money < 500 || state.armor >= 100 };
+    }
+    if (id === 'defuse') {
+      if (state.mode !== 'bomb') return null;
+      return { price: 400, money: '◆ 400', label: 'НАБОР ДЛЯ РАЗМИНИРОВАНИЯ · ×2', disabled: money < 400 || state.hasDefuse };
+    }
+    return null;
+  }
+
+  function renderBuyList() {
+    const list = $('#buyList'); if (!list) return;
+    const moneyEl = $('#buyMoney');
+    if (moneyEl) moneyEl.textContent = '◆ ' + Math.max(0, Math.round(state.money || 0));
+    const html = [];
+    for (const id of BUY_ITEMS) {
+      const info = buyInfo(id);
+      if (!info) continue;
+      html.push('<button type="button" class="buy-item" data-buy-id="' + id + '" data-price="' + info.price + '"' + (info.disabled ? ' disabled' : '') + '>' +
+        '<span class="bi-name">' + esc(info.label) + '</span>' +
+        '<span class="bi-price">' + esc(info.money) + '</span></button>');
+    }
+    list.innerHTML = html.join('');
+  }
+
+  function openBuyMenu() {
+    if (state.mode === 'online' || state.buyOpen) return;
+    if (!state.active || state.over || state.paused || state.phase !== 'fight' || state.dead) return;
+    const menu = $('#buyMenu'); if (!menu) return;
+    state.buyOpen = true;
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
+    state.wantUnlock = true;
+    try { if (document.pointerLockElement === worldCv) document.exitPointerLock(); } catch (e) {}
+    renderBuyList();
+    menu.classList.remove('hidden');
+    updateLockUi();
+  }
+
+  function closeBuyMenu() {
+    if (!state.buyOpen) return;
+    state.buyOpen = false;
+    const menu = $('#buyMenu'); if (menu) menu.classList.add('hidden');
+    state.wantUnlock = false;
+    state.lastT = performance.now();
+    if (!state.isTouch) lock();
+    updateLockUi();
+  }
+
+  function buyItem(id) {
+    if (!state.buyOpen || state.mode === 'online') return;
+    const p = state.player; if (!p) return;
+    const info = buyInfo(id);
+    if (!info || info.disabled) return;
+    if (state.money < info.price) return;
+    state.money -= info.price;
+    if (id === 'rifle') {
+      const prim = primaryWeaponId();
+      if (!state.primaryAvail) {
+        state.primaryAvail = true;
+        p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
+        equipWeapon(prim);
+      } else equipWeapon(prim);
+    } else if (id === 'pistol') {
+      p.slots.pistol = { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve };
+      equipWeapon('pistol');
+    } else if (id === 'knife') {
+      equipWeapon('knife');
+    } else if (id === 'ammo') {
+      const prim = primaryWeaponId();
+      if (state.primaryAvail) p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
+      p.slots.pistol = { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve };
+      equipWeapon(state.weapon);
+    } else if (id === 'armor') {
+      state.armor = 100;
+    } else if (id === 'defuse') {
+      state.hasDefuse = true;
+      state.defuseNeed = DEFUSE_FAST;
+    }
+    Sound.ui();
+    renderBuyList();
+    updateHudDom();
   }
 
   /* ---------- ввод ---------- */
@@ -1427,6 +2246,7 @@ const Game = (() => {
       if (e.code === 'Escape') {
         if (modalOpen) { if (typeof closeModal === 'function') closeModal(); return; }
         if (hubOpen) { if (typeof closeHub === 'function') closeHub(); return; }
+        if (state.buyOpen) { closeBuyMenu(); e.preventDefault(); return; }
         if (state.active && !state.over) {
           if (state.paused) setPaused(false); else setPaused(true);
           e.preventDefault();
@@ -1435,8 +2255,16 @@ const Game = (() => {
       }
       if (!state.active || state.over) return;
       if (state.paused) return;
+      if (state.buyOpen) {
+        if (e.code === 'KeyB' && !e.repeat) { closeBuyMenu(); e.preventDefault(); }
+        return;
+      }
       state.keys[e.code] = true;
+      if (e.code === 'KeyB' && !e.repeat && state.mode !== 'online') { openBuyMenu(); e.preventDefault(); }
       if (e.code === 'KeyR' && !e.repeat) reload();
+      if (e.code === 'Digit1' || e.code === 'Numpad1') { if (!e.repeat) { e.preventDefault(); selectSlot(1); } }
+      if (e.code === 'Digit2' || e.code === 'Numpad2') { if (!e.repeat) { e.preventDefault(); selectSlot(2); } }
+      if (e.code === 'Digit3' || e.code === 'Numpad3') { if (!e.repeat) { e.preventDefault(); selectSlot(3); } }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jump(); }
       if (e.code === 'Tab') e.preventDefault();
     });
@@ -1444,7 +2272,7 @@ const Game = (() => {
     window.addEventListener('blur', () => { state.keys = {}; state.mouseDown = false; state.ads = false; });
 
     worldCv.addEventListener('mousedown', e => {
-      if (!state.active || state.over || state.paused || state.isTouch) return;
+      if (!state.active || state.over || state.paused || state.isTouch || state.buyOpen) return;
       if (document.pointerLockElement !== worldCv) { lock(); return; }
       if (e.button === 0) { state.mouseDown = true; fire(); }
       else if (e.button === 2) { state.ads = true; }
@@ -1454,7 +2282,7 @@ const Game = (() => {
       else if (e.button === 2) state.ads = false;
     });
     window.addEventListener('mousemove', e => {
-      if (!state.active || state.paused || state.over || state.isTouch) return;
+      if (!state.active || state.paused || state.over || state.isTouch || state.buyOpen) return;
       if (document.pointerLockElement !== worldCv) return;
       const p = state.player; if (!p || (state.mode === 'online' && state.dead)) return;
       const sens = SAVE.settings.sens * 0.0022 * (state.adsT > 0.5 ? 0.68 : 1);
@@ -1469,9 +2297,27 @@ const Game = (() => {
     $('#btnAgain').addEventListener('click', () => {
       if (state.launching) return;
       $('#results').classList.add('hidden');
-      play('solo', state.mapId);
+      play(state.gameMode || 'tdm', state.mapId);
     });
     $('#btnToLobby').addEventListener('click', quit);
+    const btnRematch = $('#btnRematch');
+    if (btnRematch) btnRematch.addEventListener('click', () => {
+      if (state.launching) return;
+      hideMatchToast();
+      play(state.gameMode || 'tdm', state.mapId);
+    });
+    const btnMatchLobby = $('#btnMatchLobby');
+    if (btnMatchLobby) btnMatchLobby.addEventListener('click', quit);
+    const buyCloseBtn = $('#buyClose');
+    if (buyCloseBtn) buyCloseBtn.addEventListener('click', closeBuyMenu);
+    const buyListEl = $('#buyList');
+    if (buyListEl) buyListEl.addEventListener('click', e => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-buy-id]') : null;
+      if (!btn || btn.disabled) return;
+      buyItem(btn.getAttribute('data-buy-id'));
+    });
+    const touchShopBtn = $('#touchShop');
+    if (touchShopBtn) touchShopBtn.addEventListener('click', e => { e.preventDefault(); openBuyMenu(); });
     bindTouch();
     window.addEventListener('touchstart', () => {
       if (state.active && !state.isTouch) {
@@ -1529,7 +2375,7 @@ const Game = (() => {
 
     const fireBtn = $('#tFire');
     fireBtn.addEventListener('pointerdown', e => {
-      if (!state.active || state.paused) return;
+      if (!state.active || state.paused || state.buyOpen) return;
       e.preventDefault(); fireBtn.classList.add('down');
       state.mouseDown = true; fire();
       try { fireBtn.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1558,7 +2404,8 @@ const Game = (() => {
 
   return {
     play, quit, bindUI, state, renderer,
-    lock, setPaused, fire, reload,
+    lock, setPaused, fire, reload, applyCrosshair,
+    openBuyMenu, closeBuyMenu, buyItem, selectSlot, selectWeapon,
     get player() { return state.player; }
   };
 })();

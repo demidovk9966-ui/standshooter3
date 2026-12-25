@@ -109,8 +109,9 @@
         <h1 class="stage-title">СТАНДШУТЕР <em>3</em></h1>
         <p class="stage-desc" id="stageDesc">Онлайн-перестрелки до 20 убийств, честные пули, плавное движение и полностью переработанное лобби.</p>
         <div class="mode-switch" id="modeSwitch">
-          <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>живые игроки</span></button>
-          <button id="modeSolo" data-mode="solo"><i></i><b>ТРЕНИРОВКА</b><span>волны ботов</span></button>
+          <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>FFA до 20 килов</span></button>
+          <button id="modeTdm" data-mode="tdm"><i></i><b>КОМАНДНЫЙ БОЙ</b><span>спецназ против террористов</span></button>
+          <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>пистолет, нож и бомба</span></button>
         </div>
       </div>
       <div class="stage-bottom">
@@ -183,7 +184,7 @@
 
     <div class="hp-ammo">
       <div class="hp-block">
-        <div class="hp-top"><span class="hp-label">ЗДОРОВЬЕ</span><span class="hp-num" id="hpNum">100</span></div>
+        <div class="hp-top"><span class="hp-label">ЗДОРОВЬЕ · БРОНЯ <i id="armorNum" style="font-style:normal;color:var(--cyan)">0</i></span><span class="hp-num" id="hpNum">100</span></div>
         <div class="hp-bar"><i id="hpBar"></i></div>
       </div>
       <div class="ammo-block">
@@ -194,6 +195,21 @@
     </div>
 
     <div class="banner" id="banner"></div>
+
+    <div class="round-toast hidden" id="roundToast"><b id="roundToastTitle">РАУНД 1</b><span id="roundToastText">00:60</span></div>
+    <div class="match-toast hidden" id="matchToast">
+      <div class="match-info"><b id="matchTitle">ПОБЕДА СПЕЦНАЗА</b><span id="matchText">5 : 3</span></div>
+      <div class="match-actions"><button id="btnRematch" type="button">РЕВАНШ</button><button id="btnMatchLobby" type="button">В ЛОББИ</button></div>
+    </div>
+    <div class="buy-hint" id="buyHint">B — МАГАЗИН · 1/2/3 — ОРУЖИЕ</div>
+
+    <div class="buy-menu hidden" id="buyMenu">
+      <div class="buy-card">
+        <header><div><span>МАГАЗИН В БОЮ</span><b id="buyMoney">◆ 800</b></div><button id="buyClose" type="button" aria-label="Закрыть магазин">✕</button></header>
+        <div class="buy-list" id="buyList"></div>
+        <p>B или Esc — закрыть магазин и вернуться в бой</p>
+      </div>
+    </div>
 
     <div class="death-overlay hidden" id="deathOverlay">
       <div class="death-card">
@@ -223,6 +239,7 @@
         <button id="tJump" class="t-btn t-small">ПРЫЖОК</button>
         <button id="tReload" class="t-btn t-small">ПЕРЕЗ.</button>
         <button id="tCrouch" class="t-btn t-small">СЕСТЬ</button>
+        <button id="touchShop" class="t-btn t-small">МАГАЗИН</button>
       </div>
     </div>
 

@@ -86,11 +86,13 @@ function claimDaily() {
   toast('Награда получена: +' + coins + ' монет', 2600, 'ok');
 }
 
+const MODE_NAMES = { online: 'онлайн FFA', tdm: 'командный бой', bomb: 'закладка бомбы' };
 function updatePlaySub() {
   const el = $('#playSub'); if (!el) return;
   const m = MAPS[SAVE.map] || MAPS.core;
   if (SAVE.mode === 'online') el.textContent = 'онлайн · ' + m.name.toLowerCase() + ' · до 20 убийств';
-  else el.textContent = 'тренировка · ' + m.name.toLowerCase() + ' · волны ботов';
+  else if (SAVE.mode === 'bomb') el.textContent = 'закладка бомбы · ' + m.name.toLowerCase() + ' · 60 секунд';
+  else el.textContent = 'командный бой · ' + m.name.toLowerCase() + ' · 60 секунд';
 }
 
 function applyModeUI() {
@@ -99,7 +101,7 @@ function applyModeUI() {
 }
 
 function setMode(mode) {
-  if (mode !== 'online' && mode !== 'solo') return;
+  if (!MODE_NAMES[mode]) return;
   SAVE.mode = mode; saveNow(); applyModeUI(); Sound.ui();
   if (mode === 'online' && Net.status !== 'online') {
     toast('Сервер пока не в сети — при старте попробуем подключиться ещё раз', 2600);
@@ -713,6 +715,14 @@ function renderSettingsHub() {
         '<div class="set-row"><div class="set-label"><b>Громкость</b><span>Выстрелы, попадания и звуки интерфейса</span></div><div class="set-ctrl"><input type="range" id="setVol" min="0" max="100" step="1" value="' + s.volume + '"><span class="val" id="vVol">' + s.volume + '%</span></div></div>' +
         '<div class="set-row"><div class="set-label"><b>Счётчик FPS</b><span>Показывать частоту кадров в лобби</span></div><div class="set-ctrl"><button type="button" class="toggle' + (s.showFps ? ' on' : '') + '" id="setFps" data-toggle="showFps" aria-label="Счётчик FPS"></button></div></div>' +
       '</section>' +
+      '<section class="card settings-card"><h3><i>✛</i>Свой прицел</h3>' +
+        '<div class="set-row"><div class="set-label"><b>Предпросмотр</b><span>Настройте цвет, размер, толщину, зазор и точку</span></div><div class="set-ctrl"><div class="cross-preview' + (s.cross.dot ? '' : ' no-dot') + '" id="crossPreview" style="--cp-color:' + s.cross.color + ';--cp-len:' + s.cross.size + 'px;--cp-th:' + s.cross.thick + 'px;--cp-gap:' + s.cross.gap + 'px"><i class="cp-t"></i><i class="cp-b"></i><i class="cp-l"></i><i class="cp-r"></i><i class="cp-dot"></i></div></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Цвет прицела</b><span>Пресеты или свой цвет</span></div><div class="set-ctrl"><div class="seg" id="chColorPresets">' + ['#f3f7fc', '#5af09a', '#ffd15a', '#ff5b67', '#38d0ff'].map(c => '<button type="button" data-ch-color="' + c + '" class="' + (s.cross.color.toLowerCase() === c ? 'active' : '') + '" style="background:' + c + ';min-width:28px;padding:8px 10px" aria-label="Цвет ' + c + '"></button>').join('') + '</div><input type="color" id="setChColor" value="' + escAttr(s.cross.color) + '" style="width:38px;height:34px;border:0;background:none;padding:0"></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Длина и зазор</b><span>Размер линий и расстояние от центра</span></div><div class="set-ctrl"><input type="range" id="setChSize" min="2" max="16" step="1" value="' + s.cross.size + '"><span class="val" id="vChSize">' + s.cross.size + 'px</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Зазор</b><span>Отступ линий от центра</span></div><div class="set-ctrl"><input type="range" id="setChGap" min="1" max="22" step="1" value="' + s.cross.gap + '"><span class="val" id="vChGap">' + s.cross.gap + 'px</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Толщина</b><span>Толщина линий прицела</span></div><div class="set-ctrl"><input type="range" id="setChThick" min="1" max="5" step="1" value="' + s.cross.thick + '"><span class="val" id="vChThick">' + s.cross.thick + 'px</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Точка в центре</b><span>Показывать центральную точку</span></div><div class="set-ctrl"><button type="button" class="toggle' + (s.cross.dot ? ' on' : '') + '" id="setChDot" data-toggle="crossDot" aria-label="Точка прицела"></button></div></div>' +
+      '</section>' +
       '<section class="card settings-card"><h3><i>⇄</i>Сеть и онлайн</h3>' +
         '<div class="net-status-box" id="netSettingsBox"><i></i><span id="netSettingsText">…</span><small id="netSettingsUrl"></small></div>' +
         '<div class="field"><label for="setServer">Адрес сервера (необязательно)</label><input class="text-field" id="setServer" maxlength="200" value="' + escAttr(s.serverUrl || '') + '" placeholder="ws://localhost:8080/ws или https://ваш-сервер" autocomplete="off" spellcheck="false"></div>' +
@@ -737,7 +747,24 @@ function refreshNetStatusBox() {
   if (url) url.textContent = Net.url;
 }
 
+function applyCrossPreview() {
+  const c = SAVE.settings.cross, el = $('#crossPreview');
+  if (el) {
+    el.style.setProperty('--cp-color', c.color);
+    el.style.setProperty('--cp-len', c.size + 'px');
+    el.style.setProperty('--cp-th', c.thick + 'px');
+    el.style.setProperty('--cp-gap', c.gap + 'px');
+    el.classList.toggle('no-dot', !c.dot);
+  }
+  if (typeof Game !== 'undefined' && Game.applyCrosshair) Game.applyCrosshair();
+}
+
 function toggleSetting(key, btn) {
+  if (key === 'crossDot') {
+    SAVE.settings.cross.dot = !SAVE.settings.cross.dot;
+    saveNow(); if (btn) btn.classList.toggle('on', SAVE.settings.cross.dot);
+    applyCrossPreview(); Sound.ui(); return;
+  }
   if (!['invert', 'showFps'].includes(key)) return;
   SAVE.settings[key] = !SAVE.settings[key];
   saveNow();
@@ -781,26 +808,93 @@ function confirmReset() {
 /* =========================================================
    ВКЛАДКА «МАГАЗИН»
    ========================================================= */
+let SHOP_TAB = 'skins';
+const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['packs', 'Наборы и кейсы'], ['currency', 'Валюта']];
+function shopWalletHtml() {
+  return '<div class="shop-wallet-row"><div class="shop-wallet-pill coins">◆ ' + SAVE.coins + ' монет</div><div class="shop-wallet-pill crystals">✦ ' + (SAVE.crystals || 0) + ' кристаллов</div></div>';
+}
+function shopTabsHtml() {
+  return '<div class="shop-tabs">' + SHOP_TABS.map(([id, name]) => '<button type="button" data-shop-tab="' + id + '" class="' + (SHOP_TAB === id ? 'active' : '') + '">' + name + '</button>').join('') + '</div>';
+}
 function renderShopHub() {
-  const cards = SHOP_ORDER.map(id => {
-    const sk = SKINS[id];
-    const own = SAVE.owned.includes(id), eq = SAVE.equipped === id;
-    const action = own
-      ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-shop-equip="' + id + '">Экипировать</button>')
-      : '<button type="button" data-buy="' + id + '">Купить ◆ ' + sk.price + '</button>';
-    return '<div class="shop-card">' +
-      '<div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.hi + ')"></div>' +
-      '<h4>' + esc(sk.name) + '</h4><small class="' + rarityClass(sk) + '">' + esc(sk.rarityName) + ' · скин S3-ШТУРМ</small>' +
-      '<p class="hint-text" style="margin-top:4px">Урон ' + sk.stats[0] + ' · Скорострельность ' + sk.stats[1] + ' · Точность ' + sk.stats[2] + ' · Контроль ' + sk.stats[3] + '</p>' +
-      '<div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + sk.price) + '</b>' + action + '</div></div>';
-  }).join('');
+  let content = '';
+  if (SHOP_TAB === 'weapons') {
+    content = '<div class="shop-grid">' + ['rifle', 'pistol', 'knife'].map(id => {
+      const w = WEAPONS[id], own = SAVE.ownedWeapons.includes(id), eq = SAVE.equippedWeapon === id && id !== 'knife';
+      const action = own
+        ? (id === 'knife' ? '<span class="owned-tag">ВСЕГДА С ВАМИ</span>' : (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-weapon-equip="' + id + '">Экипировать</button>'))
+        : '<button type="button" data-weapon-buy="' + id + '">Купить ◆ ' + w.price + '</button>';
+      const desc = id === 'rifle' ? '30 патронов · 32 урона · автоматический огонь' : (id === 'pistol' ? '12 патронов · 26 урона · стартовое оружие в «Бомбе»' : 'Ближний бой · 65 урона · мгновенный удар');
+      return '<div class="shop-card featured"><div class="skin-swatch" style="background:linear-gradient(135deg,#26354c,#0d131d);display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--accent-2)">' + (id === 'rifle' ? 'S3-AK' : (id === 'pistol' ? 'S3-ПМ' : 'НОЖ')) + '</div>' +
+        '<h4>' + esc(w.name) + '</h4><small>' + desc + '</small><div class="buy-row"><b>' + (own ? 'В арсенале' : '◆ ' + w.price) + '</b>' + action + '</div></div>';
+    }).join('') + '</div>';
+  } else if (SHOP_TAB === 'packs') {
+    const packs = [
+      { id: 'fighter', name: 'Набор бойца', desc: '+3 усиления опыта и 15 кристаллов', price: '◆ 600', cur: 'coins' },
+      { id: 'case', name: 'Кейс снаряжения', desc: 'Случайный новый скин оружия (или 150 монет)', price: '◆ 450', cur: 'coins' },
+      { id: 'premium', name: 'Премиум-кейс', desc: 'Два случайных скина и 30 кристаллов', price: '✦ 80', cur: 'crystals' }
+    ];
+    content = '<div class="shop-grid">' + packs.map(p => '<div class="shop-card featured"><div class="skin-swatch" style="background:linear-gradient(135deg,#4a3418,#1c1208);display:grid;place-items:center;font-size:20px;font-weight:800;color:var(--gold)">' + (p.cur === 'coins' ? '◆' : '✦') + '</div><h4>' + p.name + '</h4><small>' + p.desc + '</small><div class="buy-row"><b>' + p.price + '</b><button type="button" data-pack="' + p.id + '">Купить</button></div></div>').join('') + '</div>';
+  } else if (SHOP_TAB === 'currency') {
+    content = '<div class="shop-grid">' +
+      '<div class="shop-card"><h4>10 ✦ → 250 ◆</h4><small>Обменять кристаллы на монеты</small><div class="buy-row"><b>10 ✦</b><button type="button" data-exchange="c10">Обменять</button></div></div>' +
+      '<div class="shop-card"><h4>25 ✦ → 700 ◆</h4><small>Выгодный обмен кристаллов</small><div class="buy-row"><b>25 ✦</b><button type="button" data-exchange="c25">Обменять</button></div></div>' +
+      '<div class="shop-card"><h4>500 ◆ → 30 ✦</h4><small>Купить кристаллы за монеты</small><div class="buy-row"><b>◆ 500</b><button type="button" data-exchange="coins30">Купить</button></div></div>' +
+      '<div class="shop-card"><h4>1200 ◆ → 80 ✦</h4><small>Большой пакет кристаллов</small><div class="buy-row"><b>◆ 1200</b><button type="button" data-exchange="coins80">Купить</button></div></div>' +
+      '</div>';
+  } else {
+    content = '<div class="shop-grid">' + SHOP_ORDER.map(id => {
+      const sk = SKINS[id], own = SAVE.owned.includes(id), eq = SAVE.equipped === id;
+      const action = own ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-shop-equip="' + id + '">Экипировать</button>') : '<button type="button" data-buy="' + id + '"' + (SAVE.coins < sk.price ? ' disabled' : '') + '>Купить ◆ ' + sk.price + '</button>';
+      return '<div class="shop-card' + (sk.rarity === 'legend' ? ' featured' : '') + '"><div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.hi + ')"></div><h4>' + esc(sk.name) + '</h4><small class="' + rarityClass(sk) + '">' + esc(sk.rarityName) + ' · скин S3-ШТУРМ</small><p class="hint-text" style="margin-top:4px">Урон ' + sk.stats[0] + ' · Скорострельность ' + sk.stats[1] + ' · Точность ' + sk.stats[2] + ' · Контроль ' + sk.stats[3] + '</p><div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + sk.price) + '</b>' + action + '</div></div>';
+    }).join('') + '</div>';
+  }
   return '<div class="hub-page shop-page">' +
-    '<section class="card shop-hero">' +
-      '<div><span class="eyebrow">МАГАЗИН · СЕЗОН 2</span><h2>Скины S3-ШТУРМ</h2><p>Семь расцветок штурмовой винтовки. Покупка сразу экипирует скин; монеты начисляются за убийства, победы и ежедневный вход.</p></div>' +
-      '<div class="shop-wallet">◆ <span>' + SAVE.coins + '</span></div>' +
-    '</section>' +
-    '<div class="shop-grid">' + cards + '</div>' +
-  '</div>';
+    '<div class="shop-feature">' +
+      '<section class="shop-feature-card"><span class="eyebrow">БОЛЬШОЙ МАГАЗИН · СЕЗОН 2</span><h3>Арсенал, скины и валюта</h3><p>Покупайте оружие и расцветки, открывайте кейсы, обменивайте кристаллы на монеты и собирайте усиления. Монеты и кристаллы начисляются за раунды, победы и ежедневный вход.</p>' + shopWalletHtml() + '</section>' +
+      '<section class="card"><div class="card-head"><h3>Быстрый заработок</h3><span>за бой</span></div><p class="hint-text">Победа в командном бою или «Бомбе»: <b>+2000 ◆</b> за раунд и <b>+20–70 ✦</b> за матч. Убийство: +300 ◆ в бою. Клан даёт +10% монет и +5% опыта.</p></section>' +
+    '</div>' + shopTabsHtml() + content + '</div>';
+}
+
+function shopBuyWeapon(id) {
+  const w = WEAPONS[id]; if (!w) return;
+  if (SAVE.ownedWeapons.includes(id)) { if (id !== 'knife') { SAVE.equippedWeapon = id; saveNow(); Net.refreshHello(); } renderHub(); return; }
+  if (SAVE.coins < w.price) { toast('Недостаточно монет: нужно ◆ ' + w.price, 2400, 'bad'); return; }
+  SAVE.coins -= w.price; SAVE.ownedWeapons.push(id);
+  if (id !== 'knife') SAVE.equippedWeapon = id;
+  saveNow(); Net.refreshHello(); renderProfile(); renderHub();
+  toast('Куплено оружие: ' + w.name, 2500, 'ok');
+}
+function shopBuyPack(id) {
+  if (id === 'fighter') {
+    if (SAVE.coins < 600) return toast('Недостаточно монет: нужно ◆ 600', 2200, 'bad');
+    SAVE.coins -= 600; SAVE.boostXp = (SAVE.boostXp || 0) + 3; SAVE.crystals = (SAVE.crystals || 0) + 15;
+    toast('Набор бойца: +3 усиления опыта, +15 ✦', 2600, 'ok');
+  } else if (id === 'case') {
+    if (SAVE.coins < 450) return toast('Недостаточно монет: нужно ◆ 450', 2200, 'bad');
+    SAVE.coins -= 450;
+    const left = SHOP_ORDER.filter(s => !SAVE.owned.includes(s));
+    if (left.length) { const got = left[Math.floor(Math.random() * left.length)]; SAVE.owned.push(got); SAVE.equipped = got; toast('Из кейса выпал скин: ' + SKINS[got].name + '!', 3200, 'ok'); }
+    else { SAVE.coins += 150; toast('Все скины уже есть — возвращено 150 ◆', 2600); }
+  } else if (id === 'premium') {
+    if ((SAVE.crystals || 0) < 80) return toast('Недостаточно кристаллов: нужно ✦ 80', 2200, 'bad');
+    SAVE.crystals -= 80;
+    const left = SHOP_ORDER.filter(s => !SAVE.owned.includes(s)).sort(() => Math.random() - 0.5).slice(0, 2);
+    left.forEach(s => SAVE.owned.push(s));
+    if (left.length) SAVE.equipped = left[0];
+    SAVE.crystals += 30;
+    toast(left.length ? 'Премиум-кейс: ' + left.map(s => SKINS[s].name).join(', ') + ' + 30 ✦' : 'Премиум-кейс: +30 ✦', 3400, 'ok');
+  }
+  saveNow(); Net.refreshHello(); renderProfile(); renderHub();
+}
+function shopExchange(id) {
+  const c = SAVE.crystals || 0, m = SAVE.coins || 0;
+  if (id === 'c10') { if (c < 10) return toast('Нужно 10 ✦', 2000, 'bad'); SAVE.crystals -= 10; SAVE.coins += 250; }
+  else if (id === 'c25') { if (c < 25) return toast('Нужно 25 ✦', 2000, 'bad'); SAVE.crystals -= 25; SAVE.coins += 700; }
+  else if (id === 'coins30') { if (m < 500) return toast('Нужно ◆ 500', 2000, 'bad'); SAVE.coins -= 500; SAVE.crystals = c + 30; }
+  else if (id === 'coins80') { if (m < 1200) return toast('Нужно ◆ 1200', 2000, 'bad'); SAVE.coins -= 1200; SAVE.crystals = c + 80; }
+  else return;
+  saveNow(); renderProfile(); renderHub(); toast('Обмен выполнен', 2000, 'ok');
 }
 
 /* =========================================================
@@ -823,6 +917,23 @@ function bindHubEvents() {
       CLAN_DRAFT.color = t.dataset.clanColor; Sound.ui();
       $$('.color-opt', body).forEach(b => b.classList.toggle('active', b.dataset.clanColor === CLAN_DRAFT.color));
       updateClanPreviewDom(); return;
+    }
+    if (t.dataset.shopTab) { SHOP_TAB = t.dataset.shopTab; Sound.ui(); renderHub(); return; }
+    if (t.dataset.weaponBuy) { shopBuyWeapon(t.dataset.weaponBuy); return; }
+    if (t.dataset.weaponEquip) {
+      const id = t.dataset.weaponEquip;
+      if (SAVE.ownedWeapons.includes(id) && WEAPONS[id] && id !== 'knife') {
+        SAVE.equippedWeapon = id; saveNow(); Net.refreshHello(); renderHub(); toast('Экипировано: ' + WEAPONS[id].name, 2200, 'ok');
+      }
+      return;
+    }
+    if (t.dataset.pack) { shopBuyPack(t.dataset.pack); return; }
+    if (t.dataset.exchange) { shopExchange(t.dataset.exchange); return; }
+    if (t.dataset.chColor) {
+      SAVE.settings.cross.color = t.dataset.chColor; saveNow();
+      $$('#chColorPresets button', body).forEach(b => b.classList.toggle('active', b.dataset.chColor === t.dataset.chColor));
+      const ci = $('#setChColor'); if (ci) ci.value = t.dataset.chColor;
+      applyCrossPreview(); Sound.ui(); return;
     }
     if (t.dataset.filter) { FRIEND_FILTER = t.dataset.filter; Sound.ui(); refreshFriendsHub(); return; }
     if (t.dataset.fjoin) { joinPlayer(t.dataset.fjoin); return; }
@@ -859,6 +970,19 @@ function bindHubEvents() {
     } else if (t.id === 'setVol') {
       SAVE.settings.volume = clamp(+t.value || 0, 0, 100); saveNow(); Sound.volume(SAVE.settings.volume);
       const v = $('#vVol'); if (v) v.textContent = SAVE.settings.volume + '%';
+    } else if (t.id === 'setChColor') {
+      SAVE.settings.cross.color = /^#[0-9a-f]{6}$/i.test(t.value) ? t.value : '#f3f7fc'; saveNow();
+      $$('#chColorPresets button', body).forEach(b => b.classList.toggle('active', b.dataset.chColor.toLowerCase() === SAVE.settings.cross.color.toLowerCase()));
+      applyCrossPreview();
+    } else if (t.id === 'setChSize') {
+      SAVE.settings.cross.size = clamp(+t.value || 8, 2, 16); saveNow();
+      const v = $('#vChSize'); if (v) v.textContent = SAVE.settings.cross.size + 'px'; applyCrossPreview();
+    } else if (t.id === 'setChGap') {
+      SAVE.settings.cross.gap = clamp(+t.value || 7, 1, 22); saveNow();
+      const v = $('#vChGap'); if (v) v.textContent = SAVE.settings.cross.gap + 'px'; applyCrossPreview();
+    } else if (t.id === 'setChThick') {
+      SAVE.settings.cross.thick = clamp(+t.value || 2, 1, 5); saveNow();
+      const v = $('#vChThick'); if (v) v.textContent = SAVE.settings.cross.thick + 'px'; applyCrossPreview();
     } else if (t.id === 'setServer') {
       SAVE.settings.serverUrl = String(t.value || '').trim().slice(0, 200); saveNow();
     } else if (t.id === 'friendSearch') {
@@ -896,6 +1020,7 @@ function boot() {
   renderMaps();
   renderDaily();
   applyModeUI();
+  if (Game.applyCrosshair) Game.applyCrosshair();
   $('#sceneFps').style.display = SAVE.settings.showFps ? '' : 'none';
 
   LobbyScene.start();

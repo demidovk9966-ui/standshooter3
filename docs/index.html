@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070a11">
+<meta name="description" content="СТАНДШУТЕР 3 — тактический шутер: онлайн-перестрелки, тренировка с ботами, клан, друзья и кастомизация.">
+<title>СТАНДШУТЕР 3</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= ЛОББИ ================= -->
+  <div id="lobby" class="lobby">
+
+    <aside class="side">
+      <div class="brand">
+        <div class="brand-mark">S3</div>
+        <div class="brand-text">
+          <div class="brand-title">СТАНДШУТЕР <span>3</span></div>
+          <div class="brand-sub">тактический шутер · ремастер</div>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <button class="nav-btn" id="btnShop" data-hub="shop">
+          <span class="nav-ico">▣</span><span class="nav-label"><b>Магазин</b><i>скины и предложения</i></span>
+        </button>
+        <button class="nav-btn" id="btnInventory" data-hub="inventory">
+          <span class="nav-ico">▤</span><span class="nav-label"><b>Инвентарь</b><i>оружие и скины</i></span>
+        </button>
+        <button class="nav-btn" id="btnClan" data-hub="clan">
+          <span class="nav-ico">◈</span><span class="nav-label"><b>Настройка клана</b><i>герб, тег, девиз</i></span>
+        </button>
+        <button class="nav-btn" id="btnFriends" data-hub="friends">
+          <span class="nav-ico">◎</span><span class="nav-label"><b>Друзья</b><i>кто в сети и в игре</i></span>
+        </button>
+        <button class="nav-btn" id="btnSettings" data-hub="settings">
+          <span class="nav-ico">⚙</span><span class="nav-label"><b>Настройка игры</b><i>управление, графика, звук</i></span>
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="mini-stat"><span>Ваш ранг</span><b id="sideRank">Новобранец</b></div>
+        <div class="mini-stat"><span>Побед</span><b id="sideWins">0</b></div>
+        <div class="mini-stat"><span>Клан</span><b id="sideClan">—</b></div>
+        <div class="version">v2.0 · REMASTER · 2026</div>
+      </div>
+    </aside>
+
+    <section class="profile-col">
+      <div class="panel profile-card">
+        <div class="panel-head">
+          <span>Профиль игрока</span>
+          <span class="chip" id="profileChip">онлайн</span>
+        </div>
+        <div class="profile-top">
+          <div class="avatar" id="avatar">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="avaGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#ffb357"/><stop offset="1" stop-color="#ff7a1a"/>
+                </linearGradient>
+              </defs>
+              <circle cx="32" cy="23" r="11" fill="url(#avaGrad)" opacity=".9"/>
+              <path d="M9 62c2-14 11-21 23-21s21 7 23 21z" fill="url(#avaGrad)" opacity=".85"/>
+            </svg>
+            <span class="avatar-lvl" id="avatarLvl">1</span>
+          </div>
+          <div class="profile-id">
+            <input id="playerName" class="name-input" maxlength="16" value="Игрок" spellcheck="false" aria-label="Имя игрока">
+            <div class="profile-sub">Звание: <b id="rankName">Новобранец</b></div>
+            <div class="xp-row"><span>Опыт</span><span id="xpText">0 / 500</span></div>
+            <div class="xp-bar"><i id="xpBar"></i></div>
+          </div>
+        </div>
+        <div class="wallet">
+          <div class="wallet-item"><span class="w-ico gold">◆</span><div><i>Монеты</i><b id="coins">0</b></div></div>
+          <div class="wallet-item"><span class="w-ico blue">✦</span><div><i>Убийств</i><b id="statKills">0</b></div></div>
+          <div class="wallet-item"><span class="w-ico red">✕</span><div><i>Точность</i><b id="statAcc">0%</b></div></div>
+        </div>
+      </div>
+
+      <div class="panel friends-panel">
+        <div class="panel-head">
+          <span>Друзья</span>
+          <span class="chip dim" id="friendsCount">0 / 12</span>
+        </div>
+        <ul class="friend-list" id="friendsList"></ul>
+        <button class="ghost-btn" id="btnOpenFriends">Открыть вкладку друзей →</button>
+      </div>
+    </section>
+
+    <section class="stage" id="stage">
+      <canvas id="sceneCanvas"></canvas>
+      <div class="stage-vignette"></div>
+      <div class="stage-top">
+        <div class="stage-badge">Сезон 2 · «Стальной рассвет: Ремастер»</div>
+        <div class="stage-top-right">
+          <button class="net-pill" id="netPill" title="Открыть вкладку друзей"><i></i><span id="netPillText">подключение…</span></button>
+          <div class="stage-fps" id="sceneFps">—</div>
+        </div>
+      </div>
+      <div class="stage-center">
+        <div class="stage-kicker">добро пожаловать в</div>
+        <h1 class="stage-title">СТАНДШУТЕР <em>3</em></h1>
+        <p class="stage-desc" id="stageDesc">Онлайн-перестрелки до 20 убийств, честные пули, плавное движение и полностью переработанное лобби.</p>
+        <div class="mode-switch" id="modeSwitch">
+          <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>FFA до 20 килов</span></button>
+          <button id="modeTdm" data-mode="tdm"><i></i><b>КОМАНДНЫЙ БОЙ</b><span>спецназ против террористов</span></button>
+          <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>пистолет, нож и бомба</span></button>
+        </div>
+      </div>
+      <div class="stage-bottom">
+        <div class="hint" id="stageHint"><kbd>WASD</kbd> движение <kbd>ЛКМ</kbd> огонь <kbd>ПКМ</kbd> прицел <kbd>R</kbd> перезарядка <kbd>Shift</kbd> бег</div>
+      </div>
+      <div class="scan"></div>
+    </section>
+
+    <aside class="right-col">
+      <div class="panel news-panel">
+        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.0</span></div>
+        <div class="news-list">
+          <article class="news-item">
+            <div class="news-tag hot">Ремастер</div>
+            <h3>Большое обновление 2.0</h3>
+            <p>Новые полноэкранные вкладки, клан-профиль, друзья онлайн, реальные пули-снаряды и плавное управление мышью.</p>
+          </article>
+          <article class="news-item">
+            <div class="news-tag">Онлайн</div>
+            <h3>Играйте вместе</h3>
+            <p>Свободная перестрелка до 20 убийств. Пригласите друга или присоединитесь к игроку из вкладки «Друзья».</p>
+          </article>
+        </div>
+      </div>
+
+      <div class="panel daily-panel">
+        <div class="panel-head"><span>Ежедневная награда</span><span class="chip gold" id="dailyStreak">серия 0</span></div>
+        <div class="daily-rewards" id="dailyRewards"></div>
+        <button class="claim-btn" id="btnDaily">Забрать награду</button>
+      </div>
+
+      <div class="panel map-panel">
+        <div class="panel-head"><span>Выбор карты</span><span class="chip dim" id="mapPlayers">—</span></div>
+        <div class="map-list" id="mapList"></div>
+        <div class="map-desc" id="mapDesc">Арена «Ядро»: симметричная карта с центральной платформой.</div>
+      </div>
+
+      <button class="play-btn" id="btnPlay">
+        <span class="play-main">ИГРАТЬ</span>
+        <span class="play-sub" id="playSub">онлайн · свободная перестрелка</span>
+      </button>
+    </aside>
+  </div>
+
+  <!-- ================= ИГРА ================= -->
+  <div id="game" class="game hidden">
+    <canvas id="world"></canvas>
+    <canvas id="hud"></canvas>
+    <div class="game-vignette"></div>
+    <div class="damage" id="damage"></div>
+
+    <div class="game-top">
+      <div class="round-box">
+        <span id="roundLabel">РАУНД</span><b id="roundNum">1</b>
+      </div>
+      <div class="timer-box" id="timerBox">01:30</div>
+      <div class="enemy-box">
+        <span id="enemyLabel">ВРАГИ</span><b id="enemiesLeft">3</b>
+      </div>
+    </div>
+
+    <div class="score-strip" id="scoreStrip">СЧЁТ 0 : 0</div>
+
+    <div class="crosshair" id="crosshair">
+      <i class="ch t"></i><i class="ch r"></i><i class="ch b"></i><i class="ch l"></i><i class="ch dot"></i>
+    </div>
+    <div class="reload-wrap hidden" id="reloadWrap"><i id="reloadBar"></i></div>
+
+    <div class="killfeed" id="killfeed"></div>
+
+    <div class="hp-ammo">
+      <div class="hp-block">
+        <div class="hp-top"><span class="hp-label">ЗДОРОВЬЕ · БРОНЯ <i id="armorNum" style="font-style:normal;color:var(--cyan)">0</i></span><span class="hp-num" id="hpNum">100</span></div>
+        <div class="hp-bar"><i id="hpBar"></i></div>
+      </div>
+      <div class="ammo-block">
+        <div class="ammo-num"><b id="ammoNow">30</b><span>/ <i id="ammoMax">150</i></span></div>
+        <div class="ammo-label" id="weaponName">S3-ШТУРМ · ПЕПЕЛ</div>
+        <div class="reload-hint" id="reloadHint"></div>
+      </div>
+    </div>
+
+    <div class="banner" id="banner"></div>
+
+    <div class="round-toast hidden" id="roundToast"><b id="roundToastTitle">РАУНД 1</b><span id="roundToastText">00:60</span></div>
+    <div class="match-toast hidden" id="matchToast">
+      <div class="match-info"><b id="matchTitle">ПОБЕДА СПЕЦНАЗА</b><span id="matchText">5 : 3</span></div>
+      <div class="match-actions"><button id="btnRematch" type="button">РЕВАНШ</button><button id="btnMatchLobby" type="button">В ЛОББИ</button></div>
+    </div>
+    <div class="buy-hint" id="buyHint">B — МАГАЗИН · 1/2/3 — ОРУЖИЕ</div>
+
+    <div class="buy-menu hidden" id="buyMenu">
+      <div class="buy-card">
+        <header><div><span>МАГАЗИН В БОЮ</span><b id="buyMoney">◆ 800</b></div><button id="buyClose" type="button" aria-label="Закрыть магазин">✕</button></header>
+        <div class="buy-list" id="buyList"></div>
+        <p>B или Esc — закрыть магазин и вернуться в бой</p>
+      </div>
+    </div>
+
+    <div class="death-overlay hidden" id="deathOverlay">
+      <div class="death-card">
+        <div class="death-kicker">ВЫ УСТРАНЕНЫ</div>
+        <h3 id="deathBy">Противник</h3>
+        <p>Возрождение через <b id="respawnTimer">3.5</b> с</p>
+      </div>
+    </div>
+
+    <div class="lock-hint hidden" id="lockHint" role="button" tabindex="0" aria-label="Захватить мышь и продолжить бой">
+      <div class="lock-card">
+        <div class="lock-ico">◎</div>
+        <h3>Захват мыши</h3>
+        <p>Нажмите в любом месте, чтобы скрыть курсор и управлять обзором. <kbd>Esc</kbd> — пауза.</p>
+        <span>КЛИКНИТЕ, ЧТОБЫ ПРОДОЛЖИТЬ</span>
+      </div>
+    </div>
+
+    <div class="touch-ui hidden" id="touchUI">
+      <div class="touch-look" id="touchLook"></div>
+      <div class="joy-zone" id="joyZone">
+        <div class="joy-base"><i id="joyKnob"></i></div>
+      </div>
+      <div class="touch-btns">
+        <button id="tFire" class="t-btn t-fire">ОГОНЬ</button>
+        <button id="tAds" class="t-btn t-small">ПРИЦЕЛ</button>
+        <button id="tJump" class="t-btn t-small">ПРЫЖОК</button>
+        <button id="tReload" class="t-btn t-small">ПЕРЕЗ.</button>
+        <button id="tCrouch" class="t-btn t-small">СЕСТЬ</button>
+        <button id="touchShop" class="t-btn t-small">МАГАЗИН</button>
+      </div>
+    </div>
+
+    <div class="pause-screen hidden" id="pause">
+      <div class="pause-card">
+        <div class="pause-kicker">ПАУЗА</div>
+        <h2>Бой приостановлен</h2>
+        <p id="pauseText">Курсор освобождён. Нажмите «Продолжить», чтобы вернуться в бой.</p>
+        <div class="pause-btns">
+          <button class="primary" id="btnResume">Продолжить</button>
+          <button class="secondary" id="btnQuit">Выйти в лобби</button>
+        </div>
+        <div class="pause-stats" id="pauseStats"></div>
+        <div class="pause-keys">
+          <span><kbd>WASD</kbd> движение</span><span><kbd>ЛКМ</kbd> огонь</span><span><kbd>ПКМ</kbd> прицел</span><span><kbd>R</kbd> перезарядка</span><span><kbd>Space</kbd> прыжок</span><span><kbd>C</kbd> / <kbd>Ctrl</kbd> присед</span><span><kbd>Shift</kbd> бег</span><span><kbd>Esc</kbd> пауза</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="results hidden" id="results">
+      <div class="results-card">
+        <div class="results-head">
+          <span id="resultsKicker">МАТЧ ЗАВЕРШЁН</span>
+          <h2 id="resultsTitle">Раунд пройден</h2>
+        </div>
+        <div class="results-grid">
+          <div><i>Убийств</i><b id="resKills">0</b></div>
+          <div><i>Точность</i><b id="resAcc">0%</b></div>
+          <div><i>Раундов</i><b id="resRounds">0</b></div>
+          <div><i>Награда</i><b id="resCoins">+0</b></div>
+        </div>
+        <div class="results-xp"><span>Опыт</span><div class="xp-bar"><i id="resXpBar"></i></div><b id="resXp">+0 XP</b></div>
+        <div class="results-btns">
+          <button class="primary" id="btnAgain">Играть снова</button>
+          <button class="secondary" id="btnToLobby">В лобби</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="loading hidden" id="loading">
+      <div class="loading-inner">
+        <div class="loading-logo">S3</div>
+        <div class="loading-title">ЗАГРУЗКА АРЕНЫ</div>
+        <div class="loading-bar"><i></i></div>
+        <div class="loading-sub" id="loadingSub">подготовка карты…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ОГРОМНЫЕ ВКЛАДКИ ================= -->
+  <div class="hub hidden" id="hub" role="dialog" aria-modal="true" aria-labelledby="hubTitle">
+    <div class="hub-shell">
+      <header class="hub-head">
+        <div class="hub-brand">
+          <div class="brand-mark">S3</div>
+          <div><b id="hubTitle">ИНВЕНТАРЬ</b><span>СТАНДШУТЕР 3 · РЕМАСТЕР</span></div>
+        </div>
+        <nav class="hub-tabs" id="hubTabs">
+          <button data-hub="shop">Магазин</button>
+          <button data-hub="inventory">Инвентарь</button>
+          <button data-hub="clan">Клан</button>
+          <button data-hub="friends">Друзья <i id="hubFriendsBadge">0</i></button>
+          <button data-hub="settings">Настройки</button>
+        </nav>
+        <button class="hub-close" id="hubClose" aria-label="Закрыть">✕</button>
+      </header>
+      <div class="hub-body" id="hubBody"></div>
+    </div>
+  </div>
+
+  <!-- ================= СЛУЖЕБНОЕ ================= -->
+  <div class="modal hidden" id="modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modalTitle">Подтверждение</h2>
+        <button class="modal-close" id="modalClose" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+</div>
+
+<script src="shared/maps.js"></script>
+<script src="core.js"></script>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
