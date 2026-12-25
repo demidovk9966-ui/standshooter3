@@ -50,6 +50,10 @@ const MAX_SKIN_LEN = 16;
 const MAX_CHAT_LEN = 160;
 const DEFAULT_NAME = 'Игрок';
 const DEFAULT_SKIN = 'ash';
+const ACCOUNT_ID_RE = /^[1-9][0-9]{7}$/;
+const MAX_FRIENDS = 50;
+const MAX_LOBBY_NAME = 20;
+const LOBBY_MODES = ['duel', 'custom', 'ffa'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -147,7 +151,118 @@ function startServer(options) {
     for (const id of MAP_IDS) {
       rooms[id] = { id, map: buildMap(id), players: new Map(), roundActive: true, roundTimer: null };
     }
+    const customRooms = new Map();
+    const accounts = new Map();
 
+    // Постоянные аккаунты: при запуске на обычном порте данные лежат в data/accounts.json.
+    // В тестах (port=0) по умолчанию используем память, чтобы не засорять реальные аккаунты.
+    let accountFile = null;
+    if (opts.dataFile) accountFile = path.resolve(String(opts.dataFile));
+    else if (opts.dataFile !== false && port !== 0) accountFile = path.join(__dirname, 'data', 'accounts.json');
+    let accountSaveTimer = null;
+
+    function loadAccounts() {
+      if (!accountFile) return;
+      try {
+        const raw = fs.readFileSync(accountFile, 'utf8');
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed) ? parsed : (parsed && parsed.accounts ? Object.values(parsed.accounts) : []);
+        for (const a of list) {
+          if (!a || !ACCOUNT_ID_RE.test(String(a.id || '')) || typeof a.token !== 'string' || a.token.length < 16) continue;
+          accounts.set(String(a.id), {
+            id: String(a.id),
+            token: a.token,
+            name: sanitizeName(a.name),
+            clan: sanitizeClan(a.clan),
+            level: sanitizeLevel(a.level),
+            skin: sanitizeSkin(a.skin),
+            friends: Array.isArray(a.friends) ? Array.from(new Set(a.friends.map(String).filter(x => ACCOUNT_ID_RE.test(x)))).slice(0, MAX_FRIENDS) : [],
+            createdAt: Number(a.createdAt) || Date.now(),
+            lastSeen: Number(a.lastSeen) || Date.now()
+          });
+        }
+      } catch (e) { /* файла ещё нет или он повреждён — начинаем с чистого списка */ }
+    }
+    function saveAccountsNow() {
+      if (!accountFile) return;
+      try {
+        fs.mkdirSync(path.dirname(accountFile), { recursive: true });
+        const tmp = accountFile + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify({ accounts: Array.from(accounts.values()) }), 'utf8');
+        fs.renameSync(tmp, accountFile);
+      } catch (e) { /* диск может быть недоступен — аккаунты продолжат работать в памяти */ }
+    }
+    function saveAccountsSoon() {
+      if (!accountFile) return;
+      if (accountSaveTimer) return;
+      accountSaveTimer = setTimeout(() => { accountSaveTimer = null; saveAccountsNow(); }, 250);
+      if (accountSaveTimer.unref) accountSaveTimer.unref();
+    }
+    loadAccounts();
+
+    function getRoom(roomId) {
+      return customRooms.get(roomId) || rooms[roomId] || null;
+    }
+    function roomMapId(room) {
+      if (!room) return null;
+      return room.custom ? room.mapId : room.id;
+    }
+    function onlineClientByAccount(accountId) {
+      for (const c of clients.values()) {
+        if (c.hello && c.account && c.account.id === accountId) return c;
+      }
+      return null;
+    }
+    function friendInfo(accountId, viewerId) {
+      const a = accounts.get(accountId);
+      if (!a) return null;
+      const oc = onlineClientByAccount(accountId);
+      let status = 'offline', map = null, lobbyId = null, lobbyName = null;
+      if (oc) { status = oc.roomId ? 'playing' : 'lobby'; map = oc.roomId ? roomMapId(getRoom(oc.roomId)) : null; if (oc.roomId && customRooms.has(oc.roomId)) { lobbyId = oc.roomId; lobbyName = customRooms.get(oc.roomId).name; } }
+      return { id: a.id, name: a.name, clan: a.clan, level: a.level, skin: a.skin, online: !!oc, status, map, lobbyId, lobbyName };
+    }
+    function friendsDetails(account) {
+      const out = [];
+      for (const id of account.friends || []) { const info = friendInfo(id, account.id); if (info) out.push(info); }
+      return out;
+    }
+    function accountGreeting(client) {
+      const a = client.account;
+      return {
+        id: a.id, token: a.token, name: a.name,
+        friends: (a.friends || []).slice(),
+        friendProfiles: friendsDetails(a)
+      };
+    }
+    function syncAccountFromClient(client) {
+      const a = client.account; if (!a) return;
+      a.name = client.name; a.clan = client.clan; a.level = client.level; a.skin = client.skin;
+      a.lastSeen = Date.now();
+    }
+    function bindAccount(client, msg) {
+      let acc = null;
+      const accId = typeof msg.accountId === 'string' ? msg.accountId.trim() : '';
+      const token = typeof msg.accountToken === 'string' ? msg.accountToken : '';
+      if (ACCOUNT_ID_RE.test(accId) && token) {
+        const found = accounts.get(accId);
+        if (found && found.token === token) acc = found;
+      }
+      if (!acc) {
+        let id;
+        do { id = String(crypto.randomInt(10000000, 100000000)); } while (accounts.has(id));
+        acc = { id, token: crypto.randomBytes(24).toString('hex'), name: DEFAULT_NAME, clan: '', level: 1, skin: DEFAULT_SKIN, friends: [], createdAt: Date.now(), lastSeen: Date.now() };
+        accounts.set(id, acc);
+      }
+      // Один аккаунт — одна активная сессия: старую вкладку/устройство мягко отключаем.
+      for (const c of clients.values()) {
+        if (c === client || !c.hello || !c.account || c.account.id !== acc.id) continue;
+        send(c.ws, { t: 'kicked', reason: 'Вход в этот аккаунт выполнен в другой вкладке или на другом устройстве' });
+        try { c.ws.close(4001, 'replaced'); } catch (_) { /* ignore */ }
+      }
+      client.account = acc;
+      client.id = acc.id;
+      saveAccountsSoon();
+    }
     let pingTimer = null;
     let snapshotTimer = null;
     let closed = false;
@@ -218,19 +333,48 @@ function startServer(options) {
       return n;
     }
 
+    function lobbyInfo(room) {
+      let hostName = '';
+      const hp = room.players.get(room.hostId);
+      if (hp) hostName = hp.name;
+      if (!hostName && room.hostId && accounts.has(room.hostId)) hostName = accounts.get(room.hostId).name;
+      return {
+        id: room.id, name: room.name, map: room.mapId, mode: room.mode,
+        hostId: room.hostId, hostName: hostName || 'Игрок',
+        count: room.players.size, maxPlayers: room.maxPlayers,
+        target: room.target || ROUND_TARGET,
+        full: room.players.size >= room.maxPlayers
+      };
+    }
+
+    function lobbyList() {
+      const out = [];
+      for (const room of customRooms.values()) out.push(lobbyInfo(room));
+      out.sort((a, b) => b.count - a.count);
+      return out;
+    }
+
     function presenceList() {
       const out = [];
       for (const c of clients.values()) {
         if (!c.hello) continue;
-        out.push({
+        const room = c.roomId ? getRoom(c.roomId) : null;
+        const item = {
           id: c.id,
           name: c.name,
           clan: c.clan,
           level: c.level,
           status: c.roomId ? 'playing' : 'lobby',
-          map: c.roomId || null,
+          map: room ? roomMapId(room) : null,
           skin: c.skin
-        });
+        };
+        if (room && room.custom) {
+          item.lobbyId = room.id;
+          item.lobbyMode = room.mode;
+          item.lobbyName = room.name;
+          item.lobbyMax = room.maxPlayers;
+        }
+        out.push(item);
       }
       return out;
     }
@@ -240,7 +384,8 @@ function startServer(options) {
         t: 'presence',
         online: onlineCount(),
         rooms: roomsCounts(),
-        players: presenceList()
+        players: presenceList(),
+        lobbies: lobbyList()
       };
     }
 
@@ -274,22 +419,27 @@ function startServer(options) {
     }
 
     function sendWelcome(client) {
-      send(client.ws, {
+      const payload = {
         t: 'welcome',
         id: client.id,
         name: client.name,
         online: onlineCount(),
         rooms: roomsCounts(),
-        players: presenceList()
-      });
+        players: presenceList(),
+        lobbies: lobbyList()
+      };
+      if (client.account) payload.account = accountGreeting(client);
+      send(client.ws, payload);
     }
 
     function registerClient(client, msg) {
       client.hello = true;
-      client.id = newId();
+      bindAccount(client, msg);
       applyProfile(client, msg);
+      syncAccountFromClient(client);
       sendWelcome(client);
       broadcastPresence();
+      saveAccountsSoon();
     }
 
     function handleHello(client, msg) {
@@ -297,52 +447,69 @@ function startServer(options) {
         registerClient(client, msg);
         return;
       }
-      const oldName = client.name;
-      const oldClan = client.clan;
-      const oldLevel = client.level;
-      const oldSkin = client.skin;
       applyProfile(client, msg, true);
-      const changed = oldName !== client.name || oldClan !== client.clan || oldLevel !== client.level || oldSkin !== client.skin;
+      syncAccountFromClient(client);
       sendWelcome(client);
-      if (changed) broadcastPresence();
-      else broadcastPresence();
+      broadcastPresence();
+      saveAccountsSoon();
     }
 
     // ------------------------------------------------------------- комнаты
 
     function sendJoined(client) {
-      const room = rooms[client.roomId];
+      const room = getRoom(client.roomId);
+      if (!room) return;
       const p = client.player;
-      send(client.ws, {
+      const payload = {
         t: 'joined',
-        map: room.id,
+        map: roomMapId(room),
         you: publicPlayer(p),
         players: roomList(room),
-        target: ROUND_TARGET,
-        maxPlayers: MAX_PLAYERS
-      });
+        target: room.target || ROUND_TARGET,
+        maxPlayers: room.custom ? room.maxPlayers : MAX_PLAYERS
+      };
+      if (room.custom) {
+        payload.roomId = room.id;
+        payload.lobby = lobbyInfo(room);
+        payload.mode = room.mode;
+      }
+      send(client.ws, payload);
     }
 
     function handleJoin(client, msg) {
       if (!client.hello) registerClient(client, msg);
       else applyProfile(client, msg, true);
 
-      const mapId = MAP_IDS.indexOf(msg.map) >= 0 ? msg.map : 'core';
+      let room = null;
+      let roomId = null;
+      if (typeof msg.roomId === 'string' && customRooms.has(msg.roomId)) {
+        room = customRooms.get(msg.roomId);
+        roomId = room.id;
+      } else {
+        const mapId = MAP_IDS.indexOf(msg.map) >= 0 ? msg.map : 'core';
+        room = rooms[mapId];
+        roomId = mapId;
+      }
 
-      if (client.roomId === mapId) {
-        const cur = rooms[mapId];
+      if (client.roomId === roomId) {
         const me = client.player;
-        if (me) broadcastRoom(cur, { t: 'player_update', player: publicPlayer(me) }, me.id);
+        if (me) broadcastRoom(room, { t: 'player_update', player: publicPlayer(me) }, me.id);
         sendJoined(client);
         broadcastPresence();
         return;
       }
 
       if (client.roomId) removeFromRoom(client);
-
-      const room = rooms[mapId];
-      if (room.players.size >= MAX_PLAYERS) {
-        send(client.ws, { t: 'error', code: 'room_full', map: mapId, maxPlayers: MAX_PLAYERS });
+      room = getRoom(roomId);
+      if (!room) {
+        send(client.ws, { t: 'error', code: 'room_not_found' });
+        return;
+      }
+      const maxPlayers = room.custom ? room.maxPlayers : MAX_PLAYERS;
+      if (room.players.size >= maxPlayers) {
+        const err = { t: 'error', code: 'room_full', map: roomMapId(room), maxPlayers: maxPlayers };
+        if (room.custom) err.roomId = room.id;
+        send(client.ws, err);
         broadcastPresence();
         return;
       }
@@ -375,11 +542,79 @@ function startServer(options) {
       };
 
       room.players.set(player.id, player);
-      client.roomId = mapId;
+      client.roomId = roomId;
       client.player = player;
 
       sendJoined(client);
       broadcastRoom(room, { t: 'player_join', player: publicPlayer(player) }, player.id);
+      if (room.custom) {
+        broadcastRoom(room, { t: 'lobby_update', lobby: lobbyInfo(room) });
+      }
+      broadcastPresence();
+    }
+
+    function createCustomLobby(client, msg) {
+      if (!client.hello) registerClient(client, Object.assign({}, msg, { name: undefined }));
+      if (client.roomId) removeFromRoom(client);
+
+      const mapId = MAP_IDS.indexOf(msg.map) >= 0 ? msg.map : 'core';
+      let mode = LOBBY_MODES.indexOf(msg.mode) >= 0 ? msg.mode : 'custom';
+      const rawMax = Number(msg.maxPlayers);
+      let maxPlayers;
+      if (mode === 'duel') maxPlayers = 2;
+      else if (Number.isFinite(rawMax) && rawMax > 2 && rawMax <= MAX_PLAYERS) maxPlayers = Math.floor(rawMax);
+      else if (mode === 'ffa') maxPlayers = MAX_PLAYERS;
+      else maxPlayers = 6;
+      const target = mode === 'duel' ? 10 : ROUND_TARGET;
+
+      let id;
+      do { id = 'L' + crypto.randomBytes(3).toString('hex').toUpperCase(); } while (customRooms.has(id) || rooms[id]);
+      const name = sanitizeText(msg.name, MAX_LOBBY_NAME, 'Лобби ' + id);
+      const room = {
+        id: id,
+        map: buildMap(mapId),
+        mapId: mapId,
+        players: new Map(),
+        roundActive: true,
+        roundTimer: null,
+        custom: true,
+        mode: mode,
+        name: name,
+        hostId: client.id,
+        maxPlayers: maxPlayers,
+        target: target
+      };
+      customRooms.set(id, room);
+      handleJoin(client, { t: 'join', roomId: id });
+      return room;
+    }
+
+    function handleLobbyCreate(client, msg) {
+      createCustomLobby(client, msg);
+    }
+
+    function handleLobbyList(client) {
+      send(client.ws, { t: 'lobbies', lobbies: lobbyList() });
+    }
+
+    function handleLobbyJoin(client, msg) {
+      if (!msg || typeof msg.roomId !== 'string') return;
+      if (!client.hello) registerClient(client, msg);
+      handleJoin(client, { t: 'join', roomId: msg.roomId });
+    }
+
+    function handleLobbyKick(client, msg) {
+      if (!client.hello || !client.roomId || !customRooms.has(client.roomId)) return;
+      const room = customRooms.get(client.roomId);
+      if (room.hostId !== client.id) return;
+      const targetId = typeof msg.playerId === 'string' ? msg.playerId : '';
+      if (!targetId || targetId === client.id) return;
+      const target = room.players.get(targetId);
+      if (!target) return;
+      const targetClient = target.client;
+      removeFromRoom(targetClient);
+      send(targetClient.ws, { t: 'lobby_kicked', roomId: room.id, reason: 'Хозяин исключил вас из лобби' });
+      send(targetClient.ws, { t: 'lobby_left', roomId: room.id });
       broadcastPresence();
     }
 
@@ -398,16 +633,17 @@ function startServer(options) {
     }
 
     function removeFromRoom(client) {
-      const mapId = client.roomId;
-      if (!mapId) return;
-      const room = rooms[mapId];
+      const roomId = client.roomId;
+      if (!roomId) return;
+      const room = getRoom(roomId);
       const p = client.player;
-      if (p) {
+      if (room && p) {
         clearRespawn(p);
         room.players.delete(p.id);
       }
       client.roomId = null;
       client.player = null;
+      if (!room) return;
       broadcastRoom(room, { t: 'player_leave', id: client.id });
       if (room.players.size === 0) {
         if (room.roundTimer) {
@@ -415,6 +651,10 @@ function startServer(options) {
           room.roundTimer = null;
         }
         room.roundActive = true;
+        if (room.custom) customRooms.delete(room.id);
+      } else if (room.custom && room.hostId === client.id) {
+        room.hostId = room.players.keys().next().value;
+        broadcastRoom(room, { t: 'lobby_update', lobby: lobbyInfo(room) });
       }
     }
 
@@ -431,7 +671,7 @@ function startServer(options) {
     function doRespawn(p) {
       const client = p.client;
       if (!client || client.player !== p || !client.roomId) return;
-      const room = rooms[client.roomId];
+      const room = getRoom(client.roomId);
       if (!room || room.players.get(p.id) !== p || p.alive) return;
       const spawn = pickSpawnFor(room, p.id);
       p.x = spawn.x;
@@ -519,7 +759,7 @@ function startServer(options) {
           round: true
         });
       }
-      broadcastRoom(room, { t: 'round_start', target: ROUND_TARGET, players: roomList(room) });
+      broadcastRoom(room, { t: 'round_start', target: room.target || ROUND_TARGET, players: roomList(room) });
     }
 
     // ------------------------------------------------------------- input
@@ -527,7 +767,7 @@ function startServer(options) {
     function handleInput(client, msg) {
       const p = client.player;
       if (!p || !client.roomId) return;
-      const room = rooms[client.roomId];
+      const room = getRoom(client.roomId);
       if (!room) return;
 
       if (num(msg.yaw)) p.yaw = msg.yaw;
@@ -578,7 +818,7 @@ function startServer(options) {
     function handleShoot(client, msg) {
       const p = client.player;
       if (!p || !client.roomId) return;
-      const room = rooms[client.roomId];
+      const room = getRoom(client.roomId);
       if (!room || !room.roundActive || !p.alive) return;
 
       const now = Date.now();
@@ -695,7 +935,71 @@ function startServer(options) {
 
       scheduleRespawn(target);
 
-      if (p.kills >= ROUND_TARGET && room.roundActive) endRound(room, p);
+      if (p.kills >= (room.target || ROUND_TARGET) && room.roundActive) endRound(room, p);
+    }
+
+    // ------------------------------------------------------------- друзья по ID
+
+    function sendFriends(client) {
+      if (!client.account) return;
+      send(client.ws, { t: 'friends', friends: client.account.friends.slice(), profiles: friendsDetails(client.account) });
+    }
+
+    function handleFriendAdd(client, msg) {
+      if (!client.hello || !client.account) return;
+      const raw = String(msg.id === undefined || msg.id === null ? '' : msg.id).replace(/\D/g, '');
+      if (!ACCOUNT_ID_RE.test(raw)) {
+        send(client.ws, { t: 'friend_error', code: 'bad_id', id: raw });
+        return;
+      }
+      if (raw === client.account.id) {
+        send(client.ws, { t: 'friend_error', code: 'self', id: raw });
+        return;
+      }
+      const target = accounts.get(raw);
+      if (!target) {
+        send(client.ws, { t: 'friend_error', code: 'not_found', id: raw });
+        return;
+      }
+      const a = client.account;
+      if (!a.friends.includes(raw)) {
+        if (a.friends.length >= MAX_FRIENDS) {
+          send(client.ws, { t: 'friend_error', code: 'limit', id: raw });
+          return;
+        }
+        a.friends.push(raw);
+      }
+      if (!target.friends.includes(a.id) && target.friends.length < MAX_FRIENDS) target.friends.push(a.id);
+      saveAccountsSoon();
+      send(client.ws, { t: 'friend_added', friend: friendInfo(raw, a.id), friends: a.friends.slice(), profiles: friendsDetails(a) });
+      const onlineTarget = onlineClientByAccount(raw);
+      if (onlineTarget) {
+        send(onlineTarget.ws, { t: 'friend_added', friend: friendInfo(a.id, raw), friends: target.friends.slice(), profiles: friendsDetails(target) });
+      }
+      broadcastPresence();
+    }
+
+    function handleFriendRemove(client, msg) {
+      if (!client.hello || !client.account) return;
+      const raw = String(msg.id === undefined || msg.id === null ? '' : msg.id).replace(/\D/g, '');
+      const a = client.account;
+      a.friends = a.friends.filter(x => x !== raw);
+      const target = accounts.get(raw);
+      if (target) target.friends = target.friends.filter(x => x !== a.id);
+      saveAccountsSoon();
+      send(client.ws, { t: 'friend_removed', id: raw, friends: a.friends.slice(), profiles: friendsDetails(a) });
+      const onlineTarget = onlineClientByAccount(raw);
+      if (onlineTarget) {
+        send(onlineTarget.ws, { t: 'friend_removed', id: a.id, friends: target ? target.friends.slice() : [], profiles: target ? friendsDetails(target) : [] });
+      }
+      broadcastPresence();
+    }
+
+    function handleAccountLookup(client, msg) {
+      if (!client.hello) return;
+      const raw = String(msg.id === undefined || msg.id === null ? '' : msg.id).replace(/\D/g, '');
+      const info = ACCOUNT_ID_RE.test(raw) ? friendInfo(raw, client.id) : null;
+      send(client.ws, { t: 'account_lookup', id: raw, found: !!info, account: info });
     }
 
     // ------------------------------------------------------------- chat
@@ -713,7 +1017,7 @@ function startServer(options) {
         scope: client.roomId ? 'room' : 'lobby'
       };
       if (client.roomId) {
-        const room = rooms[client.roomId];
+        const room = getRoom(client.roomId);
         if (room) broadcastRoom(room, payload);
       } else {
         for (const c of clients.values()) {
@@ -734,6 +1038,30 @@ function startServer(options) {
           break;
         case 'join':
           handleJoin(client, msg);
+          break;
+        case 'lobby_create':
+          handleLobbyCreate(client, msg);
+          break;
+        case 'lobby_list':
+          handleLobbyList(client);
+          break;
+        case 'lobby_join':
+          handleLobbyJoin(client, msg);
+          break;
+        case 'lobby_leave':
+          client.roomId ? handleLeave(client) : send(client.ws, { t: 'lobby_left', roomId: null });
+          break;
+        case 'lobby_kick':
+          handleLobbyKick(client, msg);
+          break;
+        case 'friend_add':
+          handleFriendAdd(client, msg);
+          break;
+        case 'friend_remove':
+          handleFriendRemove(client, msg);
+          break;
+        case 'account_lookup':
+          handleAccountLookup(client, msg);
           break;
         case 'leave':
           handleLeave(client);
@@ -762,6 +1090,13 @@ function startServer(options) {
       } catch (_) { /* ignore */ }
       if (client.hello) broadcastPresence();
       if (client.id) usedIds.delete(client.id);
+      if (client.account) {
+        client.account.lastSeen = Date.now();
+        saveAccountsSoon();
+        // Если эта сессия уже заменена другой (вход с другого устройства), не трогаем аккаунт.
+        if (client.account === undefined) client.account = null;
+        client.account = null;
+      }
       client.hello = false;
     }
 
@@ -982,6 +1317,7 @@ function startServer(options) {
       const client = {
         ws: ws,
         id: null,
+        account: null,
         hello: false,
         name: DEFAULT_NAME,
         clan: '',
@@ -1038,11 +1374,20 @@ function startServer(options) {
         for (const p of room.players.values()) clearRespawn(p);
         room.players.clear();
       }
+      for (const room of customRooms.values()) {
+        if (room.roundTimer) clearTimeout(room.roundTimer);
+        room.roundTimer = null;
+        for (const p of room.players.values()) clearRespawn(p);
+        room.players.clear();
+      }
+      customRooms.clear();
     }
 
     function close() {
       if (closePromise) return closePromise;
       closed = true;
+      if (accountSaveTimer) { clearTimeout(accountSaveTimer); accountSaveTimer = null; }
+      saveAccountsNow();
       cleanupAll();
       for (const ws of wss.clients) {
         try { ws.terminate(); } catch (_) { /* ignore */ }
@@ -1118,8 +1463,10 @@ function startServer(options) {
       snapshotTimer = setInterval(() => {
         try {
           const ts = Date.now();
-          for (const id of MAP_IDS) {
-            const room = rooms[id];
+          const all = [];
+          for (const id of MAP_IDS) all.push(rooms[id]);
+          for (const room of customRooms.values()) all.push(room);
+          for (const room of all) {
             if (room.players.size === 0) continue;
             broadcastRoom(room, { t: 'snapshot', ts: ts, players: roomList(room) });
           }

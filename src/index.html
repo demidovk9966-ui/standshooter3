@@ -56,6 +56,7 @@
         <div class="panel-head">
           <span>Профиль игрока</span>
           <span class="chip" id="profileChip">онлайн</span>
+          <!-- аккаунт: ID выдаётся сервером автоматически при первом входе -->
         </div>
         <div class="profile-top">
           <div class="avatar" id="avatar">
@@ -73,6 +74,7 @@
           <div class="profile-id">
             <input id="playerName" class="name-input" maxlength="16" value="Игрок" spellcheck="false" aria-label="Имя игрока">
             <div class="profile-sub">Звание: <b id="rankName">Новобранец</b></div>
+            <div class="profile-sub account-line">ID: <b id="profileAccountId">—</b> <button class="mini-btn" id="profileCopyId" type="button" title="Скопировать ID">Копировать</button></div>
             <div class="xp-row"><span>Опыт</span><span id="xpText">0 / 500</span></div>
             <div class="xp-bar"><i id="xpBar"></i></div>
           </div>

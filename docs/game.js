@@ -335,9 +335,10 @@ const Game = (() => {
   }
 
   /* ---------- запуск матча ---------- */
-  async function play(mode, mapId) {
+  async function play(mode, mapId, opts) {
     if (state.launching || (state.active && !state.over)) return;
     state.launching = true;
+    opts = opts || {};
     mode = mode === 'online' ? 'online' : (mode === 'bomb' ? 'bomb' : 'tdm');
     mapId = MAPS[mapId] ? mapId : 'core';
     Sound.resume(); Sound.ui();
@@ -355,26 +356,31 @@ const Game = (() => {
     loading.classList.remove('hidden');
     $('#loadingSub').textContent = 'подготовка карты «' + MAPS[mapId].name + '»…';
 
-    let joined = null, actualMode = mode;
+    let joined = null, actualMode = mode, actualMapId = mapId;
     if (mode === 'online') {
-      $('#loadingSub').textContent = 'подключение к онлайн-серверу…';
+      $('#loadingSub').textContent = opts.create ? 'создание лобби…' : (opts.roomId ? 'подключение к лобби…' : 'подключение к онлайн-серверу…');
       const ok = await Net.waitOnline(2200);
       if (ok) {
-        try { joined = await Net.join(mapId); }
-        catch (e) {
-          const msg = e && e.message === 'room_full' ? 'Комната заполнена — запускаю командный бой' : 'Онлайн-недоступен — запускаю командный бой с ботами';
+        try {
+          if (opts.create) joined = await Net.createLobby(Object.assign({ map: mapId }, opts.create));
+          else if (opts.roomId) joined = await Net.joinLobby(opts.roomId);
+          else joined = await Net.join(mapId);
+        } catch (e) {
+          const code = e && e.message;
+          const msg = code === 'room_full' ? 'Лобби заполнено — возврат в лобби' : (code === 'room_not_found' ? 'Лобби уже закрыто' : 'Онлайн-недоступен — запускаю командный бой с ботами');
           toast(msg, 3200, 'bad');
         }
       } else {
         toast('Онлайн-сервер недоступен — запускаю командный бой с ботами', 3400, 'bad');
       }
+      if (joined && MAPS[joined.map]) actualMapId = joined.map;
       if (!joined) actualMode = 'tdm';
-      $('#loadingSub').textContent = 'подготовка карты «' + MAPS[mapId].name + '»…';
+      $('#loadingSub').textContent = 'подготовка карты «' + MAPS[actualMapId].name + '»…';
     }
     await delay(mode === 'online' && joined ? 140 : 420);
     loading.classList.add('hidden');
     state.launching = false;
-    initMatch({ mode: actualMode, mapId, joined });
+    initMatch({ mode: actualMode, mapId: actualMapId, joined });
   }
 
   function initMatch(opts) {
@@ -492,7 +498,13 @@ const Game = (() => {
     state.deaths = +you.deaths || 0;
     state.remotes.clear();
     (joined.players || []).forEach(sp => { if (sp && sp.id && sp.id !== Net.id) state.remotes.set(sp.id, makeRemote(sp)); });
-    banner('ОНЛАЙН-БОЙ', 'свободная перестрелка · цель ' + state.target + ' убийств', '');
+    if (joined.lobby) {
+      const l = joined.lobby;
+      const title = l.mode === 'duel' ? 'ДУЭЛЬ 1×1' : 'ЛОББИ';
+      banner(title + (l.name ? ' · ' + l.name : ''), (l.mode === 'duel' ? 'до ' + state.target + ' убийств' : 'до ' + state.target + ' убийств · игроков ' + (state.remotes.size + 1) + '/' + (l.maxPlayers || 12)), '');
+    } else {
+      banner('ОНЛАЙН-БОЙ', 'свободная перестрелка · цель ' + state.target + ' убийств', '');
+    }
     Sound.roundStart();
     feed('<b>Вы вошли в бой.</b> Игроков в комнате: ' + (state.remotes.size + 1), false);
     sendNetInput();
@@ -620,6 +632,15 @@ const Game = (() => {
 
   function onNet(m) {
     if (!m || !m.t) return;
+    if (m.t === 'kicked') {
+      toast(m.reason || 'Аккаунт открыт в другой вкладке или на другом устройстве', 3800, 'bad');
+      return;
+    }
+    if (m.t === 'lobby_kicked') {
+      toast(m.reason || 'Вас исключили из лобби', 3200, 'bad');
+      if (state.active && state.mode === 'online') { saveNow(); quit(); }
+      return;
+    }
     if (m.t === '_disconnect') {
       if (state.active && state.mode === 'online') {
         toast('Связь с сервером потеряна — возврат в лобби', 3400, 'bad');

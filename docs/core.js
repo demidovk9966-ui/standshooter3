@@ -113,7 +113,8 @@ const DEFAULT_SAVE = {
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
     cross: { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true } },
   daily: { last: '', streak: 0 },
-  friends: [{ n: 'Тимур' }, { n: 'Анна' }, { n: 'Игорь' }]
+  account: { id: '', token: '' },
+  friends: []
 };
 
 function loadSave() {
@@ -125,7 +126,8 @@ function loadSave() {
     clan: { ...base.clan, ...(s.clan || {}) },
     settings: { ...base.settings, ...(s.settings || {}) },
     daily: { ...base.daily, ...(s.daily || {}) },
-    friends: Array.isArray(s.friends) ? s.friends.filter(f => f && f.n).map(f => ({ n: String(f.n).slice(0, 16) })) : base.friends,
+    account: { id: String((s.account && s.account.id) || ''), token: String((s.account && s.account.token) || '') },
+    friends: Array.isArray(s.friends) ? s.friends.filter(f => f && f.n).map(f => ({ n: String(f.n).slice(0, 16) })) : [],
     owned: Array.isArray(s.owned) && s.owned.length ? Array.from(new Set(s.owned.filter(id => SKINS[id]))) : ['ash']
   };
   if (!out.owned.includes('ash')) out.owned.push('ash');
@@ -647,6 +649,7 @@ const Net = (() => {
   let ws = null, status = 'offline', id = null, online = 0;
   let rooms = { core: 0, port: 0, dunes: 0 };
   let players = [], lobbyChat = [];
+  let lobbies = [], friendIds = [], friendProfiles = [];
   let reconnectTimer = null, shouldRun = false, attempts = 0;
   let pending = null, handler = null, uiCb = null;
   const waiters = [];
@@ -670,7 +673,21 @@ const Net = (() => {
   function normRooms(r) {
     return { core: Number(r && r.core) || 0, port: Number(r && r.port) || 0, dunes: Number(r && r.dunes) || 0 };
   }
-  function emitUi(evt) { if (uiCb) { try { uiCb(evt); } catch (e) { console.error(e); } } }
+  function emitUi(evt, data) { if (uiCb) { try { uiCb(evt, data); } catch (e) { console.error(e); } } }
+  function setAccount(acc) {
+    if (!acc || typeof acc !== 'object') return;
+    if (acc.id && acc.token) {
+      SAVE.account = { id: String(acc.id), token: String(acc.token) };
+      saveNow();
+    }
+    if (Array.isArray(acc.friends)) friendIds = acc.friends.map(String).filter(x => /^\d{8}$/.test(x));
+    if (Array.isArray(acc.friendProfiles)) friendProfiles = acc.friendProfiles.filter(x => x && x.id);
+  }
+  function setFriendsPayload(m) {
+    if (Array.isArray(m.friends)) friendIds = m.friends.map(String).filter(x => /^\d{8}$/.test(x));
+    if (Array.isArray(m.profiles)) friendProfiles = m.profiles.filter(x => x && x.id);
+    emitUi('friends');
+  }
   function flushWaiters() {
     for (let i = waiters.length - 1; i >= 0; i--) {
       const w = waiters[i];
@@ -737,28 +754,71 @@ const Net = (() => {
   }
   function hello() {
     if (status !== 'connecting' && status !== 'online') return false;
+    const acc = SAVE.account || {};
     return send({
       t: 'hello', name: SAVE.name || 'Игрок', clan: SAVE.clan.tag || '', level: SAVE.level || 1,
-      skin: SAVE.equipped || 'ash', map: SAVE.map || 'core'
+      skin: SAVE.equipped || 'ash', map: SAVE.map || 'core',
+      accountId: acc.id || '', accountToken: acc.token || ''
     });
   }
   function handleMessage(m) {
     switch (m.t) {
-      case 'welcome':
+      case 'welcome': {
         id = m.id || id; online = Number(m.online) || 0; rooms = normRooms(m.rooms);
         players = Array.isArray(m.players) ? m.players : [];
-        setStatus('online'); emitUi('presence');
+        if (Array.isArray(m.lobbies)) lobbies = m.lobbies;
+        const hadAcc = SAVE.account && SAVE.account.id && SAVE.account.id === String(m.id || '');
+        setAccount(m.account);
+        setStatus('online');
+        emitUi('presence');
+        if (!hadAcc || (m.account && m.account.id)) emitUi('account');
         break;
+      }
       case 'presence':
         online = Number(m.online) || 0; rooms = normRooms(m.rooms);
         if (Array.isArray(m.players)) players = m.players;
+        if (Array.isArray(m.lobbies)) lobbies = m.lobbies;
         emitUi('presence');
+        break;
+      case 'lobbies':
+        lobbies = Array.isArray(m.lobbies) ? m.lobbies : [];
+        emitUi('lobbies');
         break;
       case 'joined':
         if (pending) {
           clearTimeout(pending.timer);
           const p = pending; pending = null; p.resolve(m);
         }
+        break;
+      case 'friends':
+        setFriendsPayload(m);
+        break;
+      case 'friend_added':
+        setFriendsPayload(m);
+        emitUi('friend_added', m.friend || null);
+        break;
+      case 'friend_removed':
+        setFriendsPayload(m);
+        emitUi('friend_removed', m.id || null);
+        break;
+      case 'friend_error':
+        emitUi('friend_error', m);
+        break;
+      case 'account_lookup':
+        emitUi('account_lookup', m);
+        break;
+      case 'lobby_update':
+        if (Array.isArray(m.lobbies)) lobbies = m.lobbies;
+        emitUi('lobby_update', m.lobby || null);
+        if (handler) handler(m);
+        break;
+      case 'lobby_kicked':
+      case 'lobby_left':
+        emitUi('lobby_left', m || null);
+        if (handler) handler(m);
+        break;
+      case 'kicked':
+        emitUi('kicked', m && m.reason ? m.reason : '');
         break;
       case 'error':
         if (pending) rejectPending(m.code || 'error');
@@ -776,13 +836,29 @@ const Net = (() => {
         if (handler) handler(m);
     }
   }
+  function joinRequest(payload) {
+    return new Promise((resolve, reject) => {
+      if (status !== 'online' || !ws || ws.readyState !== 1) { reject(new Error('offline')); return; }
+      rejectPending('rejoin');
+      pending = { resolve, reject, timer: 0 };
+      pending.timer = setTimeout(() => { if (pending) { const p = pending; pending = null; p.reject(new Error('timeout')); } }, 6000);
+      const ok = send(Object.assign({
+        name: SAVE.name || 'Игрок', clan: SAVE.clan.tag || '', level: SAVE.level || 1, skin: SAVE.equipped || 'ash'
+      }, payload || {}));
+      if (!ok) rejectPending('offline');
+    });
+  }
 
   return {
     get status() { return status; },
     get id() { return id; },
+    get account() { return SAVE.account || { id: '', token: '' }; },
     get online() { return online; },
     get rooms() { return rooms; },
     get players() { return players; },
+    get lobbies() { return lobbies; },
+    get friends() { return friendIds.slice(); },
+    get friendProfiles() { return friendProfiles.slice(); },
     get chat() { return lobbyChat; },
     get url() { return resolveUrl(); },
     onMessage(fn) { handler = fn; },
@@ -792,18 +868,26 @@ const Net = (() => {
     hello,
     refreshHello() { if (ws && ws.readyState === 1) hello(); },
     join(mapId) {
-      return new Promise((resolve, reject) => {
-        if (status !== 'online' || !ws || ws.readyState !== 1) { reject(new Error('offline')); return; }
-        rejectPending('rejoin');
-        pending = { resolve, reject, timer: 0 };
-        pending.timer = setTimeout(() => { if (pending) { const p = pending; pending = null; p.reject(new Error('timeout')); } }, 5000);
-        const ok = send({
-          t: 'join', map: MAPS[mapId] ? mapId : 'core', name: SAVE.name || 'Игрок',
-          clan: SAVE.clan.tag || '', level: SAVE.level || 1, skin: SAVE.equipped || 'ash'
-        });
-        if (!ok) { rejectPending('offline'); }
+      return joinRequest({ t: 'join', map: MAPS[mapId] ? mapId : 'core' });
+    },
+    joinLobby(roomId) {
+      return joinRequest({ t: 'join', roomId: String(roomId || '') });
+    },
+    createLobby(opts) {
+      opts = opts || {};
+      return joinRequest({
+        t: 'lobby_create', name: String(opts.name || '').slice(0, 20),
+        map: MAPS[opts.map] ? opts.map : 'core',
+        mode: ['duel', 'custom', 'ffa'].includes(opts.mode) ? opts.mode : 'custom',
+        maxPlayers: +opts.maxPlayers || 6
       });
     },
+    listLobbies() { if (status === 'online') send({ t: 'lobby_list' }); },
+    leaveLobby() { if (status === 'online') send({ t: 'lobby_leave' }); },
+    kickPlayer(playerId) { if (status === 'online') send({ t: 'lobby_kick', playerId: String(playerId || '') }); },
+    addFriend(id) { if (status === 'online') send({ t: 'friend_add', id: String(id || '').replace(/\D/g, '') }); },
+    removeFriend(id) { if (status === 'online') send({ t: 'friend_remove', id: String(id || '').replace(/\D/g, '') }); },
+    lookupAccount(id) { if (status === 'online') send({ t: 'account_lookup', id: String(id || '').replace(/\D/g, '') }); },
     leave() { if (status === 'online') send({ t: 'leave' }); },
     waitOnline(ms) {
       if (status === 'online') return Promise.resolve(true);

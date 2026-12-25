@@ -38,6 +38,8 @@ function renderProfile() {
   $('#statKills').textContent = s.kills;
   const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
   $('#statAcc').textContent = acc + '%';
+  const accIdEl = $('#profileAccountId');
+  if (accIdEl) accIdEl.textContent = (Net.account && Net.account.id) ? Net.account.id : (Net.status === 'online' ? 'создаётся…' : 'подключение…');
   $('#sideWins').textContent = s.wins;
   $('#sideClan').textContent = s.clan.tag ? '[' + s.clan.tag + '] ' + (s.clan.name || 'Клан') : '—';
   const chip = $('#profileChip');
@@ -152,41 +154,37 @@ function onlineMap() {
   return m;
 }
 
+function friendRows() {
+  const list = Net.status === 'online' ? Net.friendProfiles.slice() : [];
+  const online = new Map((Net.players || []).map(p => [String(p.id), p]));
+  return list.map(f => {
+    const p = online.get(String(f.id));
+    return Object.assign({}, f, p || {}, { id: f.id, name: (p && p.name) || f.name || 'Игрок', online: !!p || !!f.online, status: p ? p.status : f.status });
+  });
+}
+
 function renderLobbyFriends() {
   const ul = $('#friendsList'); if (!ul) return;
-  const online = Net.status === 'online' ? Net.players.slice() : [];
-  const local = SAVE.friends || [];
-  const seen = new Set();
-  const rows = [];
-  online.sort((a, b) => (a.status === 'playing' ? 0 : 1) - (b.status === 'playing' ? 0 : 1));
-  for (const p of online) {
-    const key = String(p.name || '').toLowerCase();
-    seen.add(key);
-    rows.push({
-      name: p.name || 'Игрок', clan: p.clan || '', playing: p.status === 'playing',
-      self: p.id === Net.id, map: p.map || ''
-    });
-  }
-  for (const f of local) {
-    const key = String(f.n || '').toLowerCase();
-    if (seen.has(key)) continue;
-    rows.push({ name: f.n, clan: '', playing: false, offline: true });
-  }
+  const rows = friendRows();
+  rows.sort((a, b) => (a.status === 'playing' ? 0 : 1) - (b.status === 'playing' ? 0 : 1));
   const fc = $('#friendsCount');
-  if (fc) fc.textContent = Net.status === 'online' ? Net.online + ' в сети' : 'офлайн';
+  if (fc) fc.textContent = Net.status === 'online' ? rows.length + ' друзей · ' + rows.filter(r => r.online).length + ' в сети' : 'подключение…';
   ul.innerHTML = '';
   if (!rows.length) {
-    ul.innerHTML = '<li class="friend-empty" style="display:block;background:none;border:0;padding:8px 2px">' +
-      (Net.status === 'online' ? 'В сети пока только вы. Откройте вкладку «Друзья», чтобы пригласить игроков.' : 'Сервер не в сети. Запустите <b>node server.js</b> или укажите адрес во вкладке «Настройки».') + '</li>';
+    const msg = Net.status === 'online'
+      ? 'Друзей пока нет. Откройте вкладку «Друзья» и добавьте игрока по его ID.'
+      : 'Сервер не в сети. Запустите <b>node server.js</b> или укажите адрес во вкладке «Настройки».';
+    ul.innerHTML = '<li class="friend-empty" style="display:block;background:none;border:0;padding:8px 2px">' + msg + '</li>';
     return;
   }
   rows.slice(0, 7).forEach(r => {
     const li = document.createElement('li');
     const tag = r.clan ? '<small>[' + esc(r.clan) + ']</small>' : '';
-    const status = r.playing ? 'в игре' : (r.offline ? 'не в сети' : (r.self ? 'вы' : 'в лобби'));
-    li.innerHTML = '<div class="f-ava' + (r.playing ? ' playing' : '') + '">' + esc(initialOf(r.name)) + '</div>' +
-      '<div class="f-name">' + esc(r.name) + tag + '</div>' +
-      '<div class="f-status ' + (r.playing ? 'playing' : (r.offline ? 'off' : '')) + '">' + status + '</div>';
+    const playing = r.status === 'playing';
+    const status = playing ? (r.lobbyId ? 'в лобби' : 'в игре') : (r.online ? 'в сети' : 'не в сети');
+    li.innerHTML = '<div class="f-ava' + (playing ? ' playing' : '') + '">' + esc(initialOf(r.name)) + '</div>' +
+      '<div class="f-name">' + esc(r.name) + tag + '<small style="opacity:.55;margin-left:5px">#' + esc(String(r.id)) + '</small></div>' +
+      '<div class="f-status ' + (playing ? 'playing' : (r.online ? '' : 'off')) + '">' + status + '</div>';
     ul.appendChild(li);
   });
 }
@@ -215,14 +213,41 @@ function updateNetBadges() {
     else if (Net.status === 'connecting') { chip.textContent = 'подключение'; chip.className = 'chip'; }
     else { chip.textContent = 'локально'; chip.className = 'chip dim'; }
   }
+  const pa = $('#profileAccountId');
+  if (pa) pa.textContent = (Net.account && Net.account.id) ? Net.account.id : (Net.status === 'online' ? 'создаётся…' : 'подключение…');
   renderLobbyFriends();
   if (HUB_TAB === 'friends') refreshFriendsHub();
   if (HUB_TAB === 'settings') refreshNetStatusBox();
 }
 
-function onNetUi(evt) {
+function onNetUi(evt, data) {
+  if (evt === 'friend_added' && data) {
+    toast('Друг добавлен: ' + (data.name || 'Игрок') + ' · ID ' + data.id, 2800, 'ok');
+  } else if (evt === 'friend_removed') {
+    toast('Игрок удалён из друзей', 2000);
+  } else if (evt === 'friend_error') {
+    const errs = {
+      not_found: 'Игрок с таким ID не найден — проверьте цифры',
+      self: 'Это ваш собственный ID',
+      bad_id: 'ID должен состоять из 8 цифр',
+      limit: 'Список друзей заполнен (максимум 50)'
+    };
+    toast(errs[data && data.code] || 'Не удалось добавить друга', 3200, 'bad');
+  } else if (evt === 'kicked') {
+    toast(data || 'Аккаунт открыт в другой вкладке или на другом устройстве', 4000, 'bad');
+  } else if (evt === 'lobby_left' && data && data.reason) {
+    toast(data.reason, 3200, 'bad');
+  } else if (evt === 'lobby_update' && HUB_TAB === 'friends') {
+    refreshFriendsHub();
+  }
   updateNetBadges();
   if (evt === 'chat' && HUB_TAB === 'friends') renderLobbyChat();
+}
+
+function copyOwnAccountId() {
+  const id = (Net.account && Net.account.id) || '';
+  if (!id) { toast('ID ещё не получен — нужно подключение к серверу', 2600, 'bad'); return; }
+  copyText(id).then(ok => toast(ok ? 'Ваш ID скопирован: ' + id : 'Не удалось скопировать ID', 2600, ok ? 'ok' : 'bad'));
 }
 
 /* =========================================================
@@ -518,7 +543,10 @@ async function copyClanInvite() {
 /* =========================================================
    ВКЛАДКА «ДРУЗЬЯ»
    ========================================================= */
+const LOBBY_MODE_NAMES = { duel: 'Дуэль 1×1', custom: 'Кастомное лобби', ffa: 'Онлайн FFA' };
+
 function renderFriendsSkeleton() {
+  const mapOpts = Object.values(MAPS).map(m => '<option value="' + escAttr(m.id) + '"' + (m.id === SAVE.map ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
   return '<div class="hub-page friends-page">' +
     '<div class="friends-stats">' +
       '<div class="fstat"><div class="fstat-ico">◎</div><div><b id="fStatOnline">0</b><span>всего в сети</span></div></div>' +
@@ -527,17 +555,29 @@ function renderFriendsSkeleton() {
       '<div class="fstat net" id="fNetBox"><div class="net-line"><i></i><span id="fNetStatus">Подключение…</span></div><div class="net-url" id="fNetUrl"></div></div>' +
     '</div>' +
     '<section class="card">' +
+      '<div class="card-head"><h3>Лобби и дуэли 1×1</h3><button class="mini-btn" id="lobbyRefreshBtn" type="button">Обновить</button></div>' +
+      '<div class="friends-toolbar" style="flex-wrap:wrap">' +
+        '<input class="text-field" id="lobbyNameInput" maxlength="20" placeholder="Название лобби" autocomplete="off" style="min-width:170px;flex:1 1 170px">' +
+        '<select class="text-field" id="lobbyModeSelect" style="max-width:180px;width:auto"><option value="duel">Дуэль 1×1</option><option value="custom" selected>Кастомное лобби</option><option value="ffa">Онлайн FFA</option></select>' +
+        '<select class="text-field" id="lobbyMapSelect" style="max-width:140px;width:auto">' + mapOpts + '</select>' +
+        '<select class="text-field" id="lobbyMaxSelect" style="max-width:120px;width:auto"><option value="4">до 4</option><option value="6" selected>до 6</option><option value="8">до 8</option><option value="12">до 12</option></select>' +
+        '<button id="lobbyCreateBtn" type="button">Создать лобби</button>' +
+      '</div>' +
+      '<div class="online-list" id="lobbiesList" style="margin-top:12px"></div>' +
+    '</section>' +
+    '<section class="card">' +
       '<div class="card-head"><h3>Игроки в сети</h3><button class="mini-btn" id="friendsRefreshBtn" type="button">Обновить</button></div>' +
       '<div class="friends-toolbar">' +
-        '<input class="text-field" id="friendSearch" maxlength="24" placeholder="Поиск по нику или клану…" autocomplete="off" value="' + escAttr(FRIEND_SEARCH) + '">' +
+        '<input class="text-field" id="friendSearch" maxlength="24" placeholder="Поиск по нику, клану или ID…" autocomplete="off" value="' + escAttr(FRIEND_SEARCH) + '">' +
         '<div class="filter-chips" id="friendFilters"><button type="button" data-filter="all">Все</button><button type="button" data-filter="playing">В игре</button><button type="button" data-filter="lobby">В лобби</button></div>' +
       '</div>' +
       '<div class="online-list" id="onlinePlayersList"></div>' +
     '</section>' +
     '<div class="friends-two-col">' +
       '<section class="card"><div class="card-head"><h3>Мои друзья</h3><span id="localFriendsCount"></span></div>' +
+        '<div class="add-friend-row" style="margin-bottom:10px"><span style="font-size:12px;opacity:.75">Ваш ID:</span> <b id="myAccountId" style="letter-spacing:.08em">—</b> <button class="mini-btn" id="copyAccountIdBtn" type="button">Копировать</button></div>' +
         '<div class="local-friends" id="localFriendsList"></div>' +
-        '<div class="add-friend-row"><input class="text-field" id="friendAddInput" maxlength="16" placeholder="Ник друга" autocomplete="off"><button id="friendAddBtn" type="button">Добавить</button></div>' +
+        '<div class="add-friend-row"><input class="text-field" id="friendAddInput" maxlength="8" inputmode="numeric" placeholder="ID друга (8 цифр)" autocomplete="off"><button id="friendAddBtn" type="button">Добавить по ID</button></div>' +
       '</section>' +
       '<section class="card"><div class="card-head"><h3>Чат лобби</h3><span>сообщения игроков онлайн</span></div>' +
         '<div class="chat-log" id="lobbyChat"></div>' +
@@ -551,24 +591,64 @@ function playerRow(p, opts) {
   opts = opts || {};
   const name = p.name || 'Игрок';
   const playing = p.status === 'playing';
-  const isSelf = p.id === Net.id;
-  const isLocal = (SAVE.friends || []).some(f => String(f.n).toLowerCase() === String(name).toLowerCase());
+  const offline = p.online === false || p.status === 'offline';
+  const isSelf = String(p.id) === String(Net.id);
+  const isFriend = (Net.friends || []).includes(String(p.id));
   let statusText;
-  if (playing) statusText = 'в бою · «' + ((MAPS[p.map] && MAPS[p.map].name) || p.map || 'арена') + '»';
+  if (offline) statusText = 'не в сети';
+  else if (playing) statusText = (p.lobbyId ? 'в лобби · «' + (p.lobbyName || p.lobbyId) + '»' : 'в бою · «' + ((MAPS[p.map] && MAPS[p.map].name) || p.map || 'арена') + '»');
   else statusText = isSelf ? 'это вы · в лобби' : 'в лобби';
   let actions = '';
   if (!isSelf) {
-    if (playing) actions += '<button class="mini-btn go" type="button" data-fjoin="' + escAttr(p.id) + '">В матч</button>';
-    else actions += '<button class="mini-btn" type="button" data-finvite="' + escAttr(p.id) + '">Позвать</button>';
-    if (!isLocal) actions += '<button class="mini-btn" type="button" data-fadd="' + escAttr(name) + '">В друзья</button>';
-  } else if (opts.showRemove) {
-    actions += '<button class="mini-btn" type="button" data-fremove="' + escAttr(name) + '">Убрать</button>';
+    if (!offline) {
+      if (playing) {
+        if (p.lobbyId) actions += '<button class="mini-btn go" type="button" data-flobbyjoin="' + escAttr(p.id) + '">В лобби</button>';
+        else actions += '<button class="mini-btn go" type="button" data-fjoin="' + escAttr(p.id) + '">В матч</button>';
+      } else actions += '<button class="mini-btn" type="button" data-finvite="' + escAttr(p.id) + '">Позвать</button>';
+      if (!isFriend) actions += '<button class="mini-btn" type="button" data-faddid="' + escAttr(p.id) + '">В друзья</button>';
+    }
+    if (isFriend || opts.showRemove) actions += '<button class="mini-btn" type="button" data-fremoveid="' + escAttr(p.id) + '">Убрать</button>';
   }
   return '<div class="player-card' + (isSelf ? ' self' : '') + '">' +
     '<div class="p-ava' + (playing ? ' playing' : '') + '">' + esc(initialOf(name)) + '</div>' +
     '<div class="p-info"><b>' + (p.clan ? '<small>[' + esc(p.clan) + ']</small>' : '') + esc(name) + '</b>' +
-    '<span class="' + (playing ? 'playing' : '') + '">' + statusText + ' · ур. ' + (p.level || 1) + '</span></div>' +
+    '<span class="' + (playing ? 'playing' : '') + '">' + statusText + ' · ID ' + esc(String(p.id || '—')) + '</span></div>' +
     '<div class="p-actions">' + actions + '</div></div>';
+}
+
+function addFriendById(raw) {
+  const id = String(raw || '').replace(/\D/g, '');
+  if (id.length !== 8) { toast('ID должен состоять из 8 цифр', 2400, 'bad'); return; }
+  if (Net.status !== 'online') { toast('Добавление по ID доступно при подключении к серверу', 2600, 'bad'); return; }
+  if (id === String((Net.account && Net.account.id) || '')) { toast('Это ваш собственный ID', 2400, 'bad'); return; }
+  Net.addFriend(id);
+  toast('Ищем игрока #' + id + '…', 2200);
+}
+
+function removeFriendById(id) {
+  const clean = String(id || '').replace(/\D/g, '');
+  if (!clean) return;
+  if (Net.status !== 'online') { toast('Сервер недоступен', 2200, 'bad'); return; }
+  Net.removeFriend(clean);
+}
+
+function createLobbyFromUi() {
+  if (Net.status !== 'online') { toast('Онлайн-сервер недоступен — лобби не создать', 2600, 'bad'); return; }
+  const name = (($('#lobbyNameInput') || {}).value || '').trim().slice(0, 20);
+  const mode = (($('#lobbyModeSelect') || {}).value) || 'custom';
+  const map = (($('#lobbyMapSelect') || {}).value) || SAVE.map;
+  const maxPlayers = +((($('#lobbyMaxSelect') || {}).value) || 6);
+  closeHub();
+  Game.play('online', map, { create: { name, mode, maxPlayers } });
+}
+
+function joinLobbyById(id) {
+  if (Net.status !== 'online') { toast('Онлайн-сервер недоступен', 2400, 'bad'); return; }
+  const l = (Net.lobbies || []).find(x => String(x.id) === String(id));
+  if (!l) { toast('Лобби уже закрыто', 2400, 'bad'); return; }
+  if (l.full || (l.count || 0) >= (l.maxPlayers || 12)) { toast('Лобби заполнено', 2400, 'bad'); return; }
+  closeHub();
+  Game.play('online', l.map || 'core', { roomId: l.id });
 }
 
 function refreshFriendsHub() {
@@ -589,12 +669,14 @@ function refreshFriendsHub() {
   setTxt('fNetStatus', Net.status === 'online' ? 'Сервер онлайн' : (Net.status === 'connecting' ? 'Подключение к серверу…' : 'Сервер недоступен · локальный режим'));
   setTxt('fNetUrl', Net.url);
   $$('#friendFilters button').forEach(b => b.classList.toggle('active', b.dataset.filter === FRIEND_FILTER));
+  const myId = (Net.account && Net.account.id) || '';
+  setTxt('myAccountId', myId || (Net.status === 'online' ? 'создаётся…' : 'подключение…'));
 
   const q = FRIEND_SEARCH.trim().toLowerCase();
   let rows = players.filter(p => {
     if (FRIEND_FILTER === 'playing' && p.status !== 'playing') return false;
     if (FRIEND_FILTER === 'lobby' && p.status === 'playing') return false;
-    if (q && !(String(p.name || '') + ' ' + String(p.clan || '')).toLowerCase().includes(q)) return false;
+    if (q && !(String(p.name || '') + ' ' + String(p.clan || '') + ' ' + String(p.id || '')).toLowerCase().includes(q)) return false;
     return true;
   });
   rows.sort((a, b) => {
@@ -604,29 +686,42 @@ function refreshFriendsHub() {
   });
 
   if (Net.status !== 'online') {
-    listEl.innerHTML = '<div class="friend-empty" style="grid-column:1/-1">Онлайн-сервер не подключён. Запустите <b>node server.js</b> в папке игры или укажите адрес сервера во вкладке «Настройки» — здесь появятся живые игроки, их карты и кнопка «В матч».</div>';
+    listEl.innerHTML = '<div class="friend-empty" style="grid-column:1/-1">Онлайн-сервер не подключён. Запустите <b>node server.js</b> в папке игры или укажите адрес сервера во вкладке «Настройки» — здесь появятся живые игроки, их ID и кнопки для игры вместе.</div>';
   } else if (!rows.length) {
-    listEl.innerHTML = '<div class="friend-empty" style="grid-column:1/-1">' + (players.length <= 1 ? 'В сети пока только вы. Отправьте другу ссылку на игру или запустите сервер у себя — игроки появятся здесь автоматически.' : 'По фильтру никого не найдено. Измените запрос или фильтр.') + '</div>';
+    listEl.innerHTML = '<div class="friend-empty" style="grid-column:1/-1">' + (players.length <= 1 ? 'В сети пока только вы. Создайте лобби или отправьте другу свой ID — когда он зайдёт, вы увидите его здесь.' : 'По фильтру никого не найдено. Измените запрос или фильтр.') + '</div>';
   } else {
     listEl.innerHTML = rows.map(p => playerRow(p)).join('');
   }
 
-  /* мои друзья */
+  /* мои друзья по ID */
   const localWrap = $('#localFriendsList');
   const localCount = $('#localFriendsCount');
   if (localWrap) {
-    const onMap = onlineMap();
-    localCount.textContent = SAVE.friends.length + ' чел.';
-    if (!SAVE.friends.length) {
-      localWrap.innerHTML = '<div class="friend-empty">Список друзей пуст. Добавьте ник — и увидите, когда друг зайдёт в игру.</div>';
+    const friends = friendRows();
+    localCount.textContent = friends.length + ' чел.';
+    if (!friends.length) {
+      localWrap.innerHTML = '<div class="friend-empty">Список друзей пуст. Введите ID друга (8 цифр) ниже — и он появится здесь, даже когда не в сети.</div>';
     } else {
-      localWrap.innerHTML = SAVE.friends.map(f => {
-        const onlineP = onMap.get(String(f.n).toLowerCase());
-        if (onlineP) return playerRow(onlineP, { showRemove: true });
+      localWrap.innerHTML = friends.map(f => playerRow(f, { showRemove: true })).join('');
+    }
+  }
+
+  /* лобби */
+  const lobbyWrap = $('#lobbiesList');
+  if (lobbyWrap) {
+    const lobbies = Net.status === 'online' ? (Net.lobbies || []).slice() : [];
+    if (Net.status !== 'online') {
+      lobbyWrap.innerHTML = '<div class="friend-empty">Лобби доступны при подключении к серверу.</div>';
+    } else if (!lobbies.length) {
+      lobbyWrap.innerHTML = '<div class="friend-empty">Открытых лобби пока нет. Создайте дуэль 1×1 или кастомное лобби выше — друзья увидят его в списке и смогут зайти по кнопке.</div>';
+    } else {
+      lobbyWrap.innerHTML = lobbies.map(l => {
+        const full = l.full || (l.count || 0) >= (l.maxPlayers || 12);
         return '<div class="player-card">' +
-          '<div class="p-ava">' + esc(initialOf(f.n)) + '</div>' +
-          '<div class="p-info"><b>' + esc(f.n) + '</b><span>не в сети</span></div>' +
-          '<div class="p-actions"><button class="mini-btn" type="button" data-fremove="' + escAttr(f.n) + '">Убрать</button></div></div>';
+          '<div class="p-ava playing">' + esc(String(l.mode === 'duel' ? '1×1' : 'LOB').slice(0, 3)) + '</div>' +
+          '<div class="p-info"><b>' + esc(l.name || ('Лобби ' + l.id)) + ' <small style="opacity:.6">#' + esc(l.id) + '</small></b>' +
+          '<span>' + esc(LOBBY_MODE_NAMES[l.mode] || 'Лобби') + ' · ' + esc((MAPS[l.map] && MAPS[l.map].name) || l.map) + ' · ' + (l.count || 0) + '/' + (l.maxPlayers || 12) + ' · хост ' + esc(l.hostName || 'Игрок') + '</span></div>' +
+          '<div class="p-actions"><button class="mini-btn' + (full ? '' : ' go') + '" type="button" data-lobbyjoin="' + escAttr(l.id) + '"' + (full ? ' disabled' : '') + '>' + (full ? 'Заполнено' : 'Войти') + '</button></div></div>';
       }).join('');
     }
   }
@@ -651,11 +746,20 @@ function renderLobbyChat() {
 function joinPlayer(id) {
   const p = (Net.players || []).find(x => String(x.id) === String(id));
   if (!p) { toast('Игрок уже не в сети', 2200, 'bad'); return; }
-  if (p.status === 'playing' && MAPS[p.map]) {
-    SAVE.map = p.map; saveNow();
-    closeHub();
-    Game.play('online', p.map);
-  } else invitePlayer(id);
+  if (p.status === 'playing') {
+    if (p.lobbyId) {
+      closeHub();
+      Game.play('online', p.map || 'core', { roomId: p.lobbyId });
+      return;
+    }
+    if (MAPS[p.map]) {
+      SAVE.map = p.map; saveNow();
+      closeHub();
+      Game.play('online', p.map);
+      return;
+    }
+  }
+  invitePlayer(id);
 }
 
 function invitePlayer(id) {
@@ -665,25 +769,6 @@ function invitePlayer(id) {
   const map = MAPS[SAVE.map] || MAPS.core;
   const ok = Net.send({ t: 'chat', text: '@' + p.name + ', го в онлайн-бой на карте «' + map.name + '»!' });
   toast(ok ? 'Приглашение отправлено: ' + p.name : 'Не удалось отправить приглашение', 2400, ok ? 'ok' : 'bad');
-}
-
-function addLocalFriend(rawName) {
-  const name = String(rawName || '').replace(/[<>]/g, '').trim().slice(0, 16);
-  if (name.length < 2) { toast('Введите ник (минимум 2 символа)', 2200, 'bad'); return; }
-  if (SAVE.friends.some(f => String(f.n).toLowerCase() === name.toLowerCase())) { toast('Этот игрок уже в списке друзей', 2200); return; }
-  if (name.toLowerCase() === String(SAVE.name || '').toLowerCase()) { toast('Нельзя добавить самого себя', 2200, 'bad'); return; }
-  if (SAVE.friends.length >= 30) { toast('Список друзей заполнен (30)', 2200, 'bad'); return; }
-  SAVE.friends.push({ n: name }); saveNow();
-  renderLobbyFriends();
-  if (HUB_TAB === 'friends') refreshFriendsHub();
-  toast('Добавлено в друзья: ' + name, 2400, 'ok');
-}
-
-function removeLocalFriend(name) {
-  SAVE.friends = SAVE.friends.filter(f => String(f.n).toLowerCase() !== String(name).toLowerCase());
-  saveNow(); renderLobbyFriends();
-  if (HUB_TAB === 'friends') refreshFriendsHub();
-  toast('Удалено из друзей: ' + name, 2200);
 }
 
 function sendLobbyChatFromUi() {
@@ -937,9 +1022,11 @@ function bindHubEvents() {
     }
     if (t.dataset.filter) { FRIEND_FILTER = t.dataset.filter; Sound.ui(); refreshFriendsHub(); return; }
     if (t.dataset.fjoin) { joinPlayer(t.dataset.fjoin); return; }
+    if (t.dataset.flobbyjoin) { joinPlayer(t.dataset.flobbyjoin); return; }
     if (t.dataset.finvite) { invitePlayer(t.dataset.finvite); return; }
-    if (t.dataset.fadd) { addLocalFriend(t.dataset.fadd); return; }
-    if (t.dataset.fremove) { removeLocalFriend(t.dataset.fremove); return; }
+    if (t.dataset.faddid) { addFriendById(t.dataset.faddid); return; }
+    if (t.dataset.fremoveid) { removeFriendById(t.dataset.fremoveid); return; }
+    if (t.dataset.lobbyjoin) { joinLobbyById(t.dataset.lobbyjoin); return; }
     if (t.dataset.buy) { buySkin(t.dataset.buy); return; }
     if (t.dataset.shopEquip) { equipSkin(t.dataset.shopEquip); return; }
     if (t.dataset.quality) { setQuality(t.dataset.quality); return; }
@@ -950,7 +1037,11 @@ function bindHubEvents() {
       case 'clanSave': saveClan(); break;
       case 'clanCopy': copyClanInvite(); break;
       case 'clanReset': resetClanDraft(); break;
-      case 'friendAddBtn': { const inp = $('#friendAddInput'); addLocalFriend(inp ? inp.value : ''); if (inp) inp.value = ''; break; }
+      case 'friendAddBtn': { const inp = $('#friendAddInput'); addFriendById(inp ? inp.value : ''); if (inp) inp.value = ''; break; }
+      case 'lobbyCreateBtn': createLobbyFromUi(); break;
+      case 'lobbyRefreshBtn': Net.listLobbies(); refreshFriendsHub(); toast('Список лобби обновлён', 1800); break;
+      case 'profileCopyId':
+      case 'copyAccountIdBtn': copyOwnAccountId(); break;
       case 'lobbyChatSend': sendLobbyChatFromUi(); break;
       case 'friendsRefreshBtn': refreshFriendsHub(); toast('Список игроков обновлён', 1800); break;
       case 'netApply': applyServerSettings(); break;
@@ -999,7 +1090,7 @@ function bindHubEvents() {
 
   body.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
-    if (e.target.id === 'friendAddInput') { e.preventDefault(); const inp = e.target; addLocalFriend(inp.value); inp.value = ''; }
+    if (e.target.id === 'friendAddInput') { e.preventDefault(); const inp = e.target; addFriendById(inp.value); inp.value = ''; }
     else if (e.target.id === 'lobbyChatInput') { e.preventDefault(); sendLobbyChatFromUi(); }
     else if (e.target.id === 'setServer') { e.preventDefault(); applyServerSettings(); }
   });
