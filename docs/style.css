@@ -892,3 +892,9 @@ body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-in
 .clan-member button.mini-btn{margin-left:auto}
 .clan-member{gap:8px}
 .clan-member>div{min-width:0}
+
+/* 2.10.1: кнопка Играть всегда видна, новости убраны из лобби */
+.right-col{overflow:hidden}
+.right-col .map-panel{min-height:0}
+.right-col .map-list{min-height:0}
+.right-col .play-btn{flex:none;position:relative;z-index:5}
