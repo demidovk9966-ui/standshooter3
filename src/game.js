@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 /* =========================================================
    СТАНДШУТЕР 3 — лобби-сцена и игровой движок
@@ -9,6 +9,54 @@ function isTouchPreferred() {
     if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
     return (navigator.maxTouchPoints || 0) > 0 && !(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
   } catch (e) { return false; }
+}
+
+/* ---------- 3D-модели из Blender (models-data.js) ---------- */
+function rgb01(hex, fallback) {
+  const c = hexToRgb(hex || fallback || '#808890');
+  return [c[0] / 255, c[1] / 255, c[2] / 255];
+}
+function skinPalette(skin) {
+  const sk = skin || SKINS.ash;
+  return [rgb01(sk.c1, '#39485c'), rgb01(sk.c2, '#4f7396'), rgb01(sk.hi, '#d7e4f2'), [0.075, 0.085, 0.105]];
+}
+function knifePalette(k) {
+  const kn = k || KNIVES.kitchen_steel;
+  return [rgb01(kn.c1, '#7c8798'), rgb01(kn.c2, '#dfe7f2'), [0.90, 0.94, 0.99], rgb01(kn.grip, '#202733')];
+}
+function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
+  opts = opts || {};
+  const data = window.SS3_MODELS && window.SS3_MODELS[key];
+  if (!data || !r || !r.ok) return false;
+  const s = scale || 1;
+  if (opts.palette) r.setPalette(opts.palette[0], opts.palette[1], opts.palette[2], opts.palette[3]);
+  const baseRoot = M4.modelEuler(M4.create(), x, y, z, s, s, s, rx || 0, ry || 0, rz || 0);
+  const root = M4.create();
+  root.set(baseRoot);
+  if (opts.spinX || opts.spinY || opts.spinZ) {
+    const loc = M4.modelEuler(M4.create(), 0, 0, 0, 1, 1, 1, opts.spinX || 0, opts.spinY || 0, opts.spinZ || 0);
+    M4.mul(root, baseRoot, loc);
+  }
+  let drew = false;
+  for (const p of data.parts) {
+    if (p.viewOnly && !opts.hands) continue;
+    // кисти не участвуют в вертушке ножа — вращается только сам нож вокруг шарнира в руке
+    let mat = p.viewOnly ? baseRoot : root;
+    const lp = opts.parts && opts.parts[p.name];
+    if (lp) {
+      const loc = M4.modelEuler(M4.create(), 0, 0, 0, 1, 1, 1, lp[0] || 0, lp[1] || 0, lp[2] || 0);
+      mat = M4.create();
+      M4.mul(mat, root, loc);
+    }
+    if (r.drawModelPart(key, p, mat)) drew = true;
+  }
+  return drew;
+}
+function knifeModelKey(k) {
+  if (!k) return 'knife_kitchen';
+  if (k.type === 'butterfly') return 'knife_butterfly';
+  if (k.type === 'karambit') return 'knife_karambit';
+  return 'knife_kitchen';
 }
 
 /* ---------- 3D-герой (используется в лобби и в бою) ---------- */
@@ -87,63 +135,37 @@ function drawHero3D(r, x, y, z, yaw, opts) {
     p = P(ax + side * 0.03, 1.10 * cr + bob, sw * 0.8 + 0.12);
     r.boxRot(p[0], p[1], p[2], S(0.16), S(0.32), S(0.18), glove, sw * 0.8, yaw, side * 0.08, 0);
   }
-  // Оружие в руках: винтовка/пистолет/нож
+  // Оружие в руках: настоящие 3D-модели из Blender
   const wid = opts.weapon || 'rifle';
   const wp = P(0.27, 1.15 * cr + bob, 0.34);
   if (wid === 'knife') {
     const k = KNIVES[opts.knife] || KNIVES.kitchen_steel;
     drawKnife3D(r, wp[0], wp[1], wp[2], yaw, k, 0, opts.anim || 0, 1);
   } else if (wid === 'pistol') {
-    r.boxRot(wp[0], wp[1] + 0.06 * sc, wp[2] + 0.10 * sc, S(0.12), S(0.20), S(0.38), [0.12, 0.14, 0.18], 0, yaw, 0, 0);
-    r.boxRot(wp[0], wp[1] - 0.06 * sc, wp[2] + 0.03 * sc, S(0.11), S(0.22), S(0.14), [0.22, 0.26, 0.32], 0, yaw, 0.25, 0);
+    drawModel(r, 'pistol', wp[0], wp[1] + 0.02 * sc, wp[2], 0.04, yaw + Math.PI, 0, 1.02 * sc, { palette: skinPalette(skin), hands: false });
   } else {
-    r.boxRot(wp[0], wp[1], wp[2] + 0.18 * sc, S(0.13), S(0.20), S(0.95), [0.13, 0.16, 0.21], 0, yaw, 0, 0);
-    r.boxRot(wp[0], wp[1] + 0.04 * sc, wp[2] + 0.62 * sc, S(0.055), S(0.075), S(0.54), [0.20, 0.24, 0.30], 0, yaw, 0, 0);
-    r.boxRot(wp[0], wp[1] - 0.13 * sc, wp[2] + 0.12 * sc, S(0.10), S(0.28), S(0.18), [0.22, 0.26, 0.33], 0, yaw, 0.16, 0);
-    r.boxRot(wp[0], wp[1] + 0.14 * sc, wp[2] + 0.30 * sc, S(0.075), S(0.075), S(0.30), [0.72, 0.32, 0.10], 0, yaw, 0, 0.15);
+    drawModel(r, 'rifle', wp[0], wp[1] + 0.02 * sc, wp[2] - 0.18 * sc, 0.02, yaw + Math.PI, 0, 0.98 * sc, { palette: skinPalette(skin), hands: false });
   }
   // Тень под ногами
   r.boxRot(x, 0.015 * sc, z, S(1.05), S(0.03), S(1.05), [0.06, 0.09, 0.13], 0, yaw, 0, 0);
 }
 
-/* ---------- 3D-нож: кухонный, бабочка, керамбит ---------- */
+/* ---------- 3D-нож из Blender: кухонный, бабочка (шарнирные рукояти), керамбит ---------- */
 function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
   const k = knife || KNIVES.kitchen_steel;
-  const s = scale || 1;
-  const c1 = hexToRgb(k.c1).map(v => v / 255);
-  const c2 = hexToRgb(k.c2).map(v => v / 255);
-  const grip = hexToRgb(k.grip).map(v => v / 255);
-  const steel = [0.72, 0.79, 0.88];
-  const edge = [0.92, 0.96, 1.0];
-  const sw = swing || 0;
+  const key = knifeModelKey(k);
+  const pal = knifePalette(k);
+  const sw = swing || 0, sc = scale || 1;
   if (k.type === 'butterfly') {
-    // Нож-бабочка: две рукояти и клинок вращаются вокруг кисти (анимация «вертушки»).
-    const a = spin * 2.7;
-    const p = [x, y, z];
-    r.boxRot(p[0], p[1], p[2], 0.055 * s, 0.36 * s, 0.075 * s, grip, 0, yaw, a, 0);
-    r.boxRot(p[0] + 0.06 * s * Math.cos(a), p[1] + 0.24 * s * Math.sin(a), p[2], 0.045 * s, 0.30 * s, 0.065 * s, c1, 0, yaw, a + 0.18, 0.12);
-    r.boxRot(p[0] - 0.045 * s * Math.sin(a), p[1] + 0.34 * s * Math.cos(a), p[2] - 0.03 * s, 0.07 * s, 0.34 * s, 0.045 * s, c2, 0, yaw, a + 0.12, 0.35);
-    r.boxRot(p[0] - 0.045 * s * Math.sin(a), p[1] + 0.38 * s * Math.cos(a), p[2] - 0.03 * s, 0.025 * s, 0.29 * s, 0.035 * s, edge, 0, yaw, a + 0.12, 0.5);
-  } else if (k.type === 'karambit') {
-    r.boxRot(x, y - 0.02 * s, z, 0.07 * s, 0.28 * s, 0.085 * s, grip, 0.15 + sw * 0.9, yaw, 0.25, 0);
-    r.boxRot(x, y - 0.20 * s, z + 0.05 * s, 0.11 * s, 0.045 * s, 0.10 * s, c1, 0, yaw, 0.25, 0.1);
-    r.boxRot(x - 0.02 * s, y + 0.17 * s, z + 0.01 * s, 0.075 * s, 0.27 * s, 0.065 * s, c2, 0.55 + sw, yaw, 0.38, 0.35);
-    r.boxRot(x - 0.05 * s, y + 0.30 * s, z - 0.04 * s, 0.07 * s, 0.20 * s, 0.05 * s, edge, 1.12 + sw, yaw, 0.2, 0.55);
-    // Кольцо на рукояти
-    for (const q of [-1, 1]) {
-      r.boxRot(x + q * 0.055 * s, y - 0.24 * s, z + 0.05 * s, 0.035 * s, 0.11 * s, 0.035 * s, c1, 0, yaw, 0, 0.15);
-      r.boxRot(x, y - 0.24 * s, z + 0.05 * s + q * 0.055 * s, 0.11 * s, 0.035 * s, 0.035 * s, c1, 0, yaw, 0, 0.15);
-    }
-  } else {
-    // Кухонный нож: прямая сталь, тёмная или дамасская рукоять.
-    r.boxRot(x, y - 0.02 * s, z, 0.075 * s, 0.25 * s, 0.09 * s, grip, 0.1 + sw * 0.9, yaw, 0.1, 0);
-    r.boxRot(x, y + 0.04 * s, z, 0.09 * s, 0.055 * s, 0.11 * s, c1, 0, yaw, 0.1, 0.15);
-    r.boxRot(x - 0.015 * s, y + 0.30 * s, z - 0.02 * s, 0.075 * s, 0.50 * s, 0.042 * s, steel, 0.12 + sw, yaw, 0.16, 0.3);
-    r.boxRot(x - 0.015 * s, y + 0.31 * s, z - 0.02 * s, 0.028 * s, 0.46 * s, 0.032 * s, edge, 0.12 + sw, yaw, 0.16, 0.55);
-    if (k.id === 'kitchen_damascus') {
-      for (let i = 0; i < 4; i++) r.boxRot(x - 0.015 * s, y + (0.14 + i * 0.105) * s, z - 0.02 * s, 0.07 * s, 0.016 * s, 0.045 * s, c2, 0.12 + sw, yaw, 0.16, 0.35);
-    }
+    const a = (spin || 0) * 2.4;
+    const splay = 0.14 + Math.sin(a * 2.1) * 0.24;
+    return drawModel(r, key, x, y, z, 0.32, yaw + Math.PI, 0, sc * 1.05, {
+      palette: pal, hands: false, spinZ: a + sw * 3.4,
+      parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }
+    });
   }
+  const rx = (k.type === 'karambit' ? 0.18 : 0.32) - sw * 1.1;
+  return drawModel(r, key, x, y, z, rx, yaw + Math.PI, 0.22, sc * 0.95, { palette: pal, hands: false });
 }
 
 /* ---------- Зимняя 3D-сцена лобби с игроком в центре ---------- */
@@ -1281,6 +1303,9 @@ const Game = (() => {
     $('#lockHint').classList.add('hidden');
     $('#touchUI').classList.add('hidden');
     $('#crosshair').classList.add('hidden');
+    const scEl = $('#scopeOverlay'); if (scEl) { scEl.style.opacity = '0'; scEl.classList.remove('on'); }
+    $('#crosshair').classList.remove('scoped');
+    const gScope = $('#game'); if (gScope) gScope.classList.remove('scoped');
     $('#results').classList.add('hidden');
     updateLockUi();
   }
@@ -1351,7 +1376,8 @@ const Game = (() => {
     }
 
     /* прицеливание */
-    const wantAds = alive && !state.roundOver && (state.ads || state.adsTouch) && p.reload <= 0;
+    const curW = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const wantAds = alive && !state.roundOver && (state.ads || state.adsTouch) && p.reload <= 0 && !curW.knife;
     p.ads = wantAds;
     state.adsT = lerp(state.adsT, wantAds ? 1 : 0, Math.min(1, dt * 13));
 
@@ -1746,6 +1772,14 @@ const Game = (() => {
     ch.classList.toggle('hit', state.hitMarker > 0);
     ch.classList.toggle('kill', state.hitKill > 0);
     ch.classList.toggle('ads', state.adsT > 0.55);
+    const scope = $('#scopeOverlay');
+    const scoped = !w.knife && !(online && state.dead) && !state.roundOver && state.adsT > 0.32;
+    if (scope) {
+      scope.style.opacity = scoped ? String(clamp((state.adsT - 0.32) / 0.36, 0, 1)) : '0';
+      scope.classList.toggle('on', scoped && state.adsT > 0.55);
+    }
+    ch.classList.toggle('scoped', scoped && state.adsT > 0.55);
+    const gEl = $('#game'); if (gEl) gEl.classList.toggle('scoped', scoped && state.adsT > 0.55);
     const cross = (SAVE.settings && SAVE.settings.cross) || {};
     const baseGap = Number.isFinite(+cross.gap) ? +cross.gap : 7;
     const moving = Math.hypot(p.vx, p.vz) > 2;
@@ -1822,7 +1856,7 @@ const Game = (() => {
     drawViewModel(fov);
   }
 
-  /* ---------- 3D-оружие и руки от первого лица ---------- */
+  /* ---------- 3D-оружие и руки от первого лица (модели из Blender) ---------- */
   function drawViewModel(fov) {
     const p = state.player; if (!p || !renderer.ok || state.mode === 'online') return;
     if (!renderer.beginView(Math.max(45, (fov || 88) - 8 * state.adsT))) return;
@@ -1830,63 +1864,57 @@ const Game = (() => {
     const ads = state.adsT;
     const move = Math.min(1, Math.hypot(p.vx, p.vz) / 5);
     const t = performance.now();
-    const bobX = Math.sin(state.bob) * 0.018 * move;
-    const bobY = Math.abs(Math.cos(state.bob)) * 0.012 * move + Math.sin(t * 0.0017) * 0.004;
+    const bobX = Math.sin(state.bob) * 0.018 * move * (1 - ads * 0.85);
+    const bobY = Math.abs(Math.cos(state.bob)) * 0.012 * move * (1 - ads * 0.85) + Math.sin(t * 0.0017) * 0.004 * (1 - ads * 0.7);
     const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
-    const dip = reloadK > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 0.22 : 0;
+    const dip = reloadK > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 0.24 : 0;
     const kick = state.kick;
-    const glove = [0.085, 0.10, 0.13];
-    const sleeve = [0.18, 0.23, 0.31];
-    const skinCol = [0.62, 0.47, 0.37];
-    const cx = (ads > 0.5 ? 0.02 : 0.24) + bobX * (1 - ads * 0.5);
-    const cy = -0.23 + bobY + dip - kick * 0.012;
-    const cz = -0.56 - ads * 0.05 + kick * 0.05;
     const sk = SKINS[SAVE.equipped] || SKINS.ash;
-    const s1 = hexToRgb(sk.c1).map(v => v / 255), s2 = hexToRgb(sk.c2).map(v => v / 255), sh = hexToRgb(sk.hi).map(v => v / 255);
+    const pal = skinPalette(sk);
     if (state.weapon === 'knife') {
       const k = KNIVES[SAVE.equippedKnife] || KNIVES.kitchen_steel;
-      const sw = state.knifeSwing > 0 ? Math.sin((1 - state.knifeSwing / 0.32) * Math.PI) : 0;
-      const spin = k.type === 'butterfly' ? t * 0.0045 + (state.knifeSwing > 0 ? sw * 4.2 : 0) : 0;
-      // Правая рука и предплечье
-      R.boxRot(0.29 + bobX - sw * 0.10, -0.27 + bobY + dip, -0.46, 0.16, 0.18, 0.22, glove, 0, -0.22, -0.18, 0);
-      R.boxRot(0.39 + bobX - sw * 0.13, -0.42 + bobY + dip, -0.27, 0.17, 0.34, 0.19, sleeve, 0, -0.25, -0.35, 0);
-      R.boxRot(0.33 + bobX, -0.36 + bobY + dip, -0.39, 0.10, 0.24, 0.13, skinCol, 0, -0.2, -0.2, 0);
-      drawKnife3D(R, 0.29 + bobX - sw * 0.16, -0.11 + bobY + dip + sw * 0.12, -0.55 - sw * 0.12, 0.18 - sw * 0.9, k, sw, spin, 1.25);
+      const kp = knifePalette(k);
+      const swRaw = state.knifeSwing > 0 ? 1 - state.knifeSwing / 0.32 : 0;
+      const sw = state.knifeSwing > 0 ? Math.sin(clamp(swRaw, 0, 1) * Math.PI) : 0;
+      const drop = dip + Math.abs(bobY) * 0.3;
+      if (k.type === 'butterfly') {
+        const spinAngle = t * 0.0042 + sw * 3.6;
+        const splay = 0.10 + Math.sin(spinAngle * 2.25) * 0.34;
+        drawModel(R, 'knife_butterfly',
+          0.255 + bobX - sw * 0.08, -0.135 + bobY - dip * 0.7 + sw * 0.04, -0.44 - sw * 0.07,
+          0.12, 0.08, -0.22, 1.02,
+          { palette: kp, hands: true, spinZ: spinAngle,
+            parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] } });
+        return;
+      }
+      const isKar = k.type === 'karambit';
+      const baseX = 0.255, baseY = isKar ? -0.185 : -0.195, baseZ = -0.43;
+      const rx = (isKar ? 0.52 : 0.92) - sw * (isKar ? 1.15 : 1.35) + bobY * 0.8;
+      const ry = (isKar ? 0.16 : 0.24) - sw * 0.18;
+      const rz = (isKar ? -0.32 : -0.46) + sw * 0.85;
+      drawModel(R, knifeModelKey(k),
+        baseX + bobX - sw * 0.17, baseY + bobY - drop + sw * 0.055, baseZ - sw * 0.09,
+        rx, ry, rz, 1.03, { palette: kp, hands: true });
       return;
     }
-    if (state.weapon === 'pistol') {
-      R.boxRot(cx, cy + 0.07, cz - 0.02, 0.11, 0.19, 0.42, [0.22, 0.26, 0.33], 0, -0.03 - kick * 0.03, 0, 0);
-      R.boxRot(cx, cy + 0.03, cz - 0.25, 0.075, 0.085, 0.22, [0.10, 0.12, 0.16], 0, 0, 0, 0);
-      R.boxRot(cx, cy - 0.08, cz + 0.06, 0.10, 0.27, 0.14, [0.15, 0.18, 0.24], 0, 0, 0.2, 0);
-      R.boxRot(cx, cy + 0.16, cz - 0.02, 0.115, 0.035, 0.24, s2, 0, 0, 0, 0.12);
-      R.boxRot(cx + 0.01, cy - 0.17, cz - 0.05, 0.17, 0.19, 0.21, glove, 0, 0, 0.18, 0);
-      R.boxRot(cx + 0.20, cy - 0.32, cz + 0.10, 0.18, 0.37, 0.20, sleeve, 0, 0.3, 0.35, 0);
-      R.boxRot(cx - 0.05, cy - 0.15, cz - 0.19, 0.15, 0.17, 0.22, glove, 0, -0.3, -0.2, 0);
-      R.boxRot(cx - 0.20, cy - 0.31, cz - 0.03, 0.17, 0.38, 0.19, sleeve, 0, -0.35, -0.45, 0);
-      if (state.muzzleFlash > 0) R.boxRot(cx, cy + 0.04, cz - 0.5, 0.16, 0.16, 0.16, [1, 0.72, 0.25], 0, 0, 0, 0.95);
-      return;
-    }
-    // Винтовка S3-AK: 3D-модель из корпуса, ствола, магазина, приклада и оптики + две руки
-    const gx = cx - 0.05, gy = cy + 0.03, gz = cz;
-    R.boxRot(gx, gy, gz, 0.105, 0.135, 0.48, s1, 0, -0.04 - kick * 0.02, 0, 0);
-    R.boxRot(gx + 0.005, gy + 0.035, gz - 0.04, 0.115, 0.055, 0.42, s2, 0, 0, 0, 0.06);
-    R.boxRot(gx - 0.005, gy + 0.085, gz - 0.10, 0.07, 0.065, 0.26, sh, 0, 0, 0, 0.1);
-    R.boxRot(gx, gy - 0.01, gz - 0.42, 0.062, 0.075, 0.42, [0.18, 0.22, 0.28], 0, 0, 0, 0);
-    R.boxRot(gx, gy + 0.055, gz - 0.30, 0.048, 0.05, 0.32, s2, 0, 0, 0, 0.12);
-    R.boxRot(gx, gy + 0.01, gz - 0.66, 0.05, 0.06, 0.12, [0.12, 0.14, 0.18], 0, 0, 0, 0);
-    R.boxRot(gx, gy - 0.14, gz - 0.04, 0.085, 0.26, 0.17, s1, 0.22, 0, 0, 0);
-    R.boxRot(gx, gy - 0.10, gz - 0.16, 0.08, 0.21, 0.16, s2, 0.32, 0, 0, 0.08);
-    R.boxRot(gx, gy - 0.02, gz + 0.27, 0.095, 0.16, 0.30, [0.12, 0.15, 0.20], 0, 0, 0, 0);
-    R.boxRot(gx, gy + 0.115, gz + 0.06, 0.06, 0.06, 0.28, [0.10, 0.12, 0.16], 0, 0, 0, 0);
-    R.boxRot(gx, gy + 0.155, gz - 0.02, 0.055, 0.06, 0.15, [0.28, 0.72, 0.95], 0, 0, 0, 0.35);
-    // Правая рука на рукояти, левая на цевье
-    R.boxRot(gx + 0.02, gy - 0.19, gz + 0.10, 0.16, 0.19, 0.20, glove, 0, 0, 0.1, 0);
-    R.boxRot(gx + 0.20, gy - 0.36, gz + 0.22, 0.18, 0.40, 0.20, sleeve, 0.1, 0.25, 0.35, 0);
-    R.boxRot(gx - 0.02, gy - 0.07, gz - 0.27, 0.17, 0.16, 0.25, glove, 0, 0.05, -0.15, 0);
-    R.boxRot(gx - 0.21, gy - 0.25, gz - 0.16, 0.17, 0.40, 0.20, sleeve, -0.1, -0.22, -0.4, 0);
-    if (state.muzzleFlash > 0) {
-      R.boxRot(gx, gy + 0.03, gz - 0.77, 0.18, 0.18, 0.22, [1.0, 0.70, 0.22], 0, 0, 0, 0.95);
-      R.boxRot(gx, gy + 0.03, gz - 0.89, 0.08, 0.08, 0.22, [1.0, 0.92, 0.70], 0, 0, 0, 1);
+    const isPistol = state.weapon === 'pistol';
+    const key = isPistol ? 'pistol' : 'rifle';
+    const hipX = isPistol ? 0.155 : 0.145, hipY = isPistol ? -0.195 : -0.215, hipZ = isPistol ? -0.43 : -0.47;
+    const adsX = 0.0, adsY = -0.43, adsZ = isPistol ? -0.42 : -0.45;
+    const blend = clamp((ads - 0.12) / 0.68, 0, 1);
+    const px = lerp(hipX + bobX, adsX, blend);
+    const py = lerp(hipY + bobY - dip - kick * 0.014, adsY, blend);
+    const pz = lerp(hipZ + kick * 0.05, adsZ, blend);
+    const rx = lerp((isPistol ? 0.02 : 0.015) - kick * 0.035 + dip * 0.55, 0.02, blend);
+    const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend);
+    const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend);
+    const sc = isPistol ? 1.05 : 0.92;
+    drawModel(R, key, px, py, pz, rx, ry, rz, sc, { palette: pal, hands: true });
+    if (state.muzzleFlash > 0 && ads < 0.55) {
+      const my = py + (isPistol ? 0.055 : 0.032) * sc;
+      const mz = pz - (isPistol ? 0.145 : 0.58) * sc;
+      R.boxRot(px, my, mz, 0.15, 0.15, 0.2, [1.0, 0.70, 0.22], 0, 0, 0, 0.95);
+      R.boxRot(px, my, mz - 0.10, 0.07, 0.07, 0.2, [1.0, 0.92, 0.70], 0, 0, 0, 1);
     }
   }
 

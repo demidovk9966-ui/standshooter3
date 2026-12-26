@@ -47,7 +47,7 @@
         <div class="mini-stat"><span>Ваш ранг</span><b id="sideRank">Новобранец</b></div>
         <div class="mini-stat"><span>Побед</span><b id="sideWins">0</b></div>
         <div class="mini-stat"><span>Клан</span><b id="sideClan">—</b></div>
-        <div class="version">v2.3 · WINTER UPDATE · 2026</div>
+        <div class="version">v2.4 · BLENDER UPDATE · 2026</div>
       </div>
     </aside>
 
@@ -125,10 +125,15 @@
 
     <aside class="right-col">
       <div class="panel news-panel">
-        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.3</span></div>
+        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.4</span></div>
         <div class="news-list">
           <article class="news-item">
-            <div class="news-tag hot">Зима</div>
+            <div class="news-tag hot">Арсенал</div>
+            <h3>Blender-оружие и прицел 2.4</h3>
+            <p>Настоящие 3D-модели винтовки, пистолета и всех ножей собраны в Blender: цельные рукояти, клинки со спусками и шарнирная бабочка. При прицеливании — большой круг прицела с перекрестием на весь экран.</p>
+          </article>
+          <article class="news-item">
+            <div class="news-tag">Зима</div>
             <h3>Зимнее обновление 2.3</h3>
             <p>Снежная сцена, герой в центре лобби, большие карты 64–72 м, 3D-оружие и руки от первого лица, 3D-игроки и новые ножи.</p>
           </article>
@@ -180,6 +185,26 @@
 
     <div class="crosshair" id="crosshair">
       <i class="ch t"></i><i class="ch r"></i><i class="ch b"></i><i class="ch l"></i><i class="ch dot"></i>
+    </div>
+    <div class="scope-overlay" id="scopeOverlay" aria-hidden="true">
+      <div class="scope-mask"></div>
+      <svg class="scope-svg" viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid meet">
+        <circle cx="0" cy="0" r="99" fill="none" stroke="#040a12" stroke-width="2.8"/>
+        <circle cx="0" cy="0" r="95" fill="none" stroke="rgba(198,228,255,.34)" stroke-width="0.8"/>
+        <circle cx="0" cy="0" r="89" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="2"/>
+        <g stroke-linecap="butt" fill="none">
+          <path d="M-99 0 H-38 M38 0 H99 M0 -99 V-38 M0 38 V99" stroke="#040a12" stroke-width="5.4"/>
+          <path d="M-38 0 H-10 M10 0 H38 M0 -38 V-10 M0 10 V38" stroke="#040a12" stroke-width="2.5"/>
+          <path d="M-99 0 H-38 M38 0 H99 M0 -99 V-38 M0 38 V99" stroke="#eaf5ff" stroke-opacity=".9" stroke-width="1.15"/>
+          <path d="M-38 0 H-10 M10 0 H38 M0 -38 V-10 M0 10 V38" stroke="#eaf5ff" stroke-opacity=".96" stroke-width="0.9"/>
+          <path d="M-45 -5 V5 M-29 -3 V3 M-21 -2.2 V2.2 M-15 -1.6 V1.6 M45 -5 V5 M29 -3 V3 M21 -2.2 V2.2 M15 -1.6 V1.6" stroke="#07111a" stroke-width="1.5"/>
+          <path d="M-5 -45 H5 M-3 -29 H3 M-2.2 -21 H2.2 M-1.6 -15 H1.6 M5 45 H-5 M3 29 H-3 M2.2 21 H-2.2 M1.6 15 H-1.6" stroke="#07111a" stroke-width="1.5"/>
+          <path d="M-45 -5 V5 M-29 -3 V3 M-21 -2.2 V2.2 M-15 -1.6 V1.6 M45 -5 V5 M29 -3 V3 M21 -2.2 V2.2 M15 -1.6 V1.6" stroke="#dceeff" stroke-opacity=".65" stroke-width="0.55"/>
+          <path d="M-5 -45 H5 M-3 -29 H3 M-2.2 -21 H2.2 M-1.6 -15 H1.6 M5 45 H-5 M3 29 H-3 M2.2 21 H-2.2 M1.6 15 H-1.6" stroke="#dceeff" stroke-opacity=".65" stroke-width="0.55"/>
+        </g>
+        <circle cx="0" cy="0" r="1.7" fill="#ff5548" stroke="#160404" stroke-width="0.7"/>
+        <circle cx="0" cy="0" r="0.55" fill="#fff7ea"/>
+      </svg>
     </div>
     <div class="reload-wrap hidden" id="reloadWrap"><i id="reloadBar"></i></div>
 
@@ -327,8 +352,9 @@
   <div class="toast-wrap" id="toastWrap"></div>
 </div>
 
-<script src="shared/maps.js"></script>
-<script src="core.js"></script>
+      <script src="shared/maps.js"></script>
+      <script src="shared/models-data.js"></script>
+      <script src="core.js"></script>
 <script src="game.js"></script>
 <script src="ui.js"></script>
 </body>

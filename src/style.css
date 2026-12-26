@@ -482,6 +482,13 @@ kbd{display:inline-block;padding:1px 5px;margin:0 2px;border-radius:4px;backgrou
 .crosshair.hit .ch,.crosshair.hit .dot{background:#ffe36a}
 .crosshair.kill .ch,.crosshair.kill .dot{background:#5af09a}
 .crosshair.ads{opacity:.35}
+.crosshair.scoped{opacity:0!important}
+.scope-overlay{position:absolute;inset:0;z-index:14;pointer-events:none;opacity:0;--scope-r:min(43vh,40vw);transition:opacity .06s linear;will-change:opacity}
+.scope-overlay.on{opacity:1}
+.scope-mask{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%, rgba(1,5,10,0) 0, rgba(1,5,10,0) calc(var(--scope-r) - 4px), rgba(1,5,10,.45) calc(var(--scope-r) - 1px), rgba(1,5,10,.97) calc(var(--scope-r) + 2px), #01050a calc(var(--scope-r) + 13px), #01050a 100%)}
+.scope-svg{position:absolute;left:50%;top:50%;width:calc(var(--scope-r) * 2);height:calc(var(--scope-r) * 2);transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 12px rgba(0,0,0,.7))}
+@media (max-height:520px){.scope-overlay{--scope-r:min(42vh,42vw)}}
+.game.scoped .game-top,.game.scoped .score-strip,.game.scoped .hp-ammo,.game.scoped .killfeed,.game.scoped .buy-hint{opacity:0;transition:opacity .08s}
 .reload-wrap{position:absolute;left:50%;top:calc(50% + 46px);transform:translateX(-50%);width:124px;height:5px;border-radius:4px;background:rgba(6,10,16,.7);border:1px solid rgba(255,255,255,.14);overflow:hidden;z-index:12;pointer-events:none}
 .reload-wrap i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
 .killfeed{position:absolute;right:16px;top:76px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;z-index:11;pointer-events:none;max-width:44vw}

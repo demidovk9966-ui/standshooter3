@@ -353,14 +353,17 @@ const M4 = {
 const VS = `
 attribute vec3 aPos;
 attribute vec3 aNorm;
+attribute vec4 aColor;
 uniform mat4 uVP;
 uniform mat4 uM;
 uniform vec3 uEye;
 varying vec3 vN;
+varying vec4 vColor;
 varying float vDist;
 void main(){
   vec4 wp = uM * vec4(aPos, 1.0);
   vN = mat3(uM) * aNorm;
+  vColor = aColor;
   vDist = length(wp.xyz - uEye);
   gl_Position = uVP * wp;
 }`;
@@ -368,11 +371,16 @@ void main(){
 const FS = `
 precision mediump float;
 varying vec3 vN;
+varying vec4 vColor;
 varying float vDist;
 uniform vec3 uColor;
 uniform vec3 uFog;
 uniform vec3 uLight;
 uniform vec3 uFill;
+uniform vec3 uS1;
+uniform vec3 uS2;
+uniform vec3 uSH;
+uniform vec3 uSG;
 uniform float uFogAmt;
 uniform float uEmissive;
 void main(){
@@ -382,10 +390,17 @@ void main(){
   float back = max(dot(n, -L), 0.0) * 0.22;
   float fill = max(dot(n, normalize(uFill)), 0.0) * 0.28;
   float amb = 0.40 + 0.22 * clamp(n.y, 0.0, 1.0);
-  vec3 c = uColor * (amb + diff * 0.84 + back + fill);
+  float slot = vColor.a;
+  vec3 baseCol;
+  if (slot < 0.5) baseCol = uColor * vColor.rgb;
+  else if (slot < 1.5) baseCol = uS1;
+  else if (slot < 2.5) baseCol = uS2;
+  else if (slot < 3.5) baseCol = uSH;
+  else baseCol = uSG;
+  vec3 c = baseCol * (amb + diff * 0.84 + back + fill);
   float fog = clamp((vDist - 16.0) / 70.0, 0.0, 1.0) * uFogAmt * (1.0 - uEmissive * 0.6);
   c = mix(c, uFog, fog);
-  c = mix(c, uColor * 1.18 + 0.035, uEmissive);
+  c = mix(c, baseCol * 1.18 + 0.035, uEmissive);
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -426,6 +441,7 @@ class Renderer {
     if (!this.prog) { this.ok = false; return; }
     this.aPos = gl.getAttribLocation(this.prog, 'aPos');
     this.aNorm = gl.getAttribLocation(this.prog, 'aNorm');
+    this.aColor = gl.getAttribLocation(this.prog, 'aColor');
     this.uVP = gl.getUniformLocation(this.prog, 'uVP');
     this.uM = gl.getUniformLocation(this.prog, 'uM');
     this.uColor = gl.getUniformLocation(this.prog, 'uColor');
@@ -435,6 +451,12 @@ class Renderer {
     this.uFill = gl.getUniformLocation(this.prog, 'uFill');
     this.uFogAmt = gl.getUniformLocation(this.prog, 'uFogAmt');
     this.uEmissive = gl.getUniformLocation(this.prog, 'uEmissive');
+    this.uS1 = gl.getUniformLocation(this.prog, 'uS1');
+    this.uS2 = gl.getUniformLocation(this.prog, 'uS2');
+    this.uSH = gl.getUniformLocation(this.prog, 'uSH');
+    this.uSG = gl.getUniformLocation(this.prog, 'uSG');
+    this.models = {};
+    this.boundMesh = null;
     if (this.skyProg) {
       this.aSky = gl.getAttribLocation(this.skyProg, 'aP');
       this.uSkyTop = gl.getUniformLocation(this.skyProg, 'uTop');
@@ -490,13 +512,15 @@ class Renderer {
       const b = f * 4;
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
+    const p10 = [];
+    for (let i = 0; i < p.length; i += 6) p10.push(p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], 1, 1, 1, 0);
     const vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p10), gl.STATIC_DRAW);
     const ibo = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-    return { vbo, ibo, count: idx.length };
+    return { vbo, ibo, count: idx.length, key: 'box' };
   }
   setLook(meta) {
     if (!meta) return;
@@ -558,17 +582,71 @@ class Renderer {
     gl.uniform3fv(this.uFill, new Float32Array(this.fill));
     gl.uniform1f(this.uFogAmt, 0.92);
     gl.uniform1f(this.uEmissive, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh.vbo);
-    gl.enableVertexAttribArray(this.aPos);
-    gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(this.aNorm);
-    gl.vertexAttribPointer(this.aNorm, 3, gl.FLOAT, false, 24, 12);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.mesh.ibo);
+    this._bindMesh(this.mesh);
     return { W, H };
+  }
+  _bindMesh(mesh) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+    gl.enableVertexAttribArray(this.aPos);
+    gl.vertexAttribPointer(this.aPos, 3, gl.FLOAT, false, 40, 0);
+    gl.enableVertexAttribArray(this.aNorm);
+    gl.vertexAttribPointer(this.aNorm, 3, gl.FLOAT, false, 40, 12);
+    gl.enableVertexAttribArray(this.aColor);
+    gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, 40, 24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+    this.boundMesh = mesh;
+  }
+  setPalette(s1, s2, sh, sg) {
+    if (!this.ok) return;
+    const gl = this.gl;
+    gl.useProgram(this.prog);
+    gl.uniform3f(this.uS1, s1[0], s1[1], s1[2]);
+    gl.uniform3f(this.uS2, s2[0], s2[1], s2[2]);
+    gl.uniform3f(this.uSH, sh[0], sh[1], sh[2]);
+    gl.uniform3f(this.uSG, sg[0], sg[1], sg[2]);
+  }
+  _b64Bytes(b64) {
+    const bin = atob(b64 || '');
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  _getModelPart(key, part) {
+    const src = window.SS3_MODELS && window.SS3_MODELS[key];
+    if (!src) return null;
+    if (!this.models[key]) this.models[key] = {};
+    let mesh = this.models[key][part.name];
+    if (mesh) return mesh;
+    const gl = this.gl;
+    const vb = this._b64Bytes(part.v), ib = this._b64Bytes(part.i);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vb.buffer, 0, Math.floor(vb.byteLength / 4)), gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ib.buffer, 0, Math.floor(ib.byteLength / 2)), gl.STATIC_DRAW);
+    mesh = { vbo, ibo, count: part.count, key: key + ':' + part.name };
+    this.models[key][part.name] = mesh;
+    this.boundMesh = null;
+    return mesh;
+  }
+  drawModelPart(key, part, matrix) {
+    if (!this.ok) return false;
+    const mesh = this._getModelPart(key, part);
+    if (!mesh) return false;
+    const gl = this.gl;
+    if (this.boundMesh !== mesh) this._bindMesh(mesh);
+    gl.uniformMatrix4fv(this.uM, false, matrix);
+    gl.uniform3f(this.uColor, 1, 1, 1);
+    gl.uniform1f(this.uEmissive, 0);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    return true;
   }
   box(x, y, z, sx, sy, sz, col, rotY, emissive) {
     if (!this.ok) return;
     const gl = this.gl;
+    if (this.boundMesh !== this.mesh) this._bindMesh(this.mesh);
     M4.model(this.model, x, y, z, sx, sy, sz, rotY || 0);
     gl.uniformMatrix4fv(this.uM, false, this.model);
     gl.uniform3f(this.uColor, col[0], col[1], col[2]);
@@ -578,6 +656,7 @@ class Renderer {
   boxRot(x, y, z, sx, sy, sz, col, rx, ry, rz, emissive) {
     if (!this.ok) return;
     const gl = this.gl;
+    if (this.boundMesh !== this.mesh) this._bindMesh(this.mesh);
     M4.modelEuler(this.model, x, y, z, sx, sy, sz, rx || 0, ry || 0, rz || 0);
     gl.uniformMatrix4fv(this.uM, false, this.model);
     gl.uniform3f(this.uColor, col[0], col[1], col[2]);
