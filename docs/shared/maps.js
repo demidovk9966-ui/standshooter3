@@ -258,6 +258,16 @@
       dec(0, 1.17, 30, 8.2, 0.1, 2.1, COL.accent2);
     }
 
+    // Зимний снег на всех картах: шапки на укрытиях и снежные наносы
+    const snowCap = [0.88, 0.94, 1.0], snowCap2 = [0.76, 0.85, 0.96];
+    for (const b of boxes) {
+      if (b.h >= 0.8) decor.push({ x: b.x, y: b.h + 0.04, z: b.z, w: b.w + 0.14, h: 0.14, d: b.d + 0.14, color: snowCap, rot: 0 });
+    }
+    for (let i = 0; i < 14; i++) {
+      const a2 = i * 2.39996, rad = ((i * 7 + 5) % 10) / 10;
+      decor.push({ x: Math.cos(a2) * (s * 0.78 * rad), y: 0.012, z: Math.sin(a2) * (s * 0.78 * rad), w: 2.2 + (i % 3) * 1.1, h: 0.026, d: 1.8 + (i % 2) * 1.2, color: i % 2 ? snowCap : snowCap2, rot: a2 });
+    }
+
     const map = {
       id, meta, boxes, decor, size: s, h: H,
       sites: Array.isArray(meta.sites) ? meta.sites.map(x => ({ id: x.id, x: x.x, z: x.z })) : [],

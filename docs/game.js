@@ -95,13 +95,20 @@ function drawHero3D(r, x, y, z, yaw, opts) {
   const flash = !!opts.flash;
   const cr = opts.crouch ? 0.72 : 1;
   const sc = opts.scale || 1;
-  const body = flash ? [1, 0.72, 0.5] : [0.19, 0.24, 0.33];
-  const dark = flash ? [0.82, 0.48, 0.3] : [0.10, 0.13, 0.19];
-  const vest = flash ? [1, 0.8, 0.62] : [0.27, 0.33, 0.43];
-  const accent = flash ? [1, 0.92, 0.75] : [ar, ag, ab];
-  const skinCol = flash ? [1, 0.88, 0.76] : [0.66, 0.50, 0.40];
-  const glove = flash ? [1, 0.85, 0.7] : [0.08, 0.10, 0.13];
-  const scarf = opts.winter ? [0.78, 0.16, 0.18] : [0.32, 0.16, 0.10];
+  const isDed = skin.id === 'ded_moroz';
+  const isSneg = skin.id === 'snegurochka';
+  const isElf = skin.id === 'elf';
+  const festive = isDed || isSneg || isElf;
+  const coat = isDed ? [0.66, 0.055, 0.085] : (isSneg ? [0.12, 0.36, 0.68] : [0.10, 0.44, 0.20]);
+  const fur = [0.96, 0.95, 0.92];
+  const goldTrim = [0.96, 0.78, 0.24];
+  const body = flash ? [1, 0.72, 0.5] : (festive ? coat : [0.19, 0.24, 0.33]);
+  const dark = flash ? [0.82, 0.48, 0.3] : (festive ? [0.08, 0.07, 0.09] : [0.10, 0.13, 0.19]);
+  const vest = flash ? [1, 0.8, 0.62] : (festive ? fur : [0.27, 0.33, 0.43]);
+  const accent = flash ? [1, 0.92, 0.75] : (festive ? goldTrim : [ar, ag, ab]);
+  const skinCol = flash ? [1, 0.88, 0.76] : (isDed ? [1.0, 0.82, 0.72] : [0.66, 0.50, 0.40]);
+  const glove = flash ? [1, 0.85, 0.7] : (festive ? [0.07, 0.07, 0.09] : [0.08, 0.10, 0.13]);
+  const scarf = (opts.winter || festive) ? (isSneg ? [0.94, 0.97, 1.0] : [0.78, 0.10, 0.13]) : [0.32, 0.16, 0.10];
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const bob = opts.anim ? Math.sin(opts.anim) * 0.015 : 0;
   const S = (v) => v * sc;
@@ -151,6 +158,38 @@ function drawHero3D(r, x, y, z, yaw, opts) {
   r.boxRot(p[0], p[1], p[2], S(0.36), S(0.11), S(0.36), scarf, 0, yaw, 0, 0);
   p = P(0.19, 1.30 * cr + bob, 0.16);
   r.boxRot(p[0], p[1], p[2], S(0.11), S(0.34), S(0.09), scarf, 0.1, yaw, 0, 0);
+  if (festive) {
+    p = P(0, 1.08 * cr + bob, 0.04);
+    r.boxRot(p[0], p[1], p[2], S(0.72), S(0.12), S(0.46), fur, 0, yaw, 0, 0);
+    p = P(0, 1.46 * cr + bob, 0.04);
+    r.boxRot(p[0], p[1], p[2], S(0.52), S(0.15), S(0.46), fur, 0, yaw, 0, 0);
+    if (isDed) {
+      p = P(0, 1.57 * cr + bob, 0.17);
+      r.boxRot(p[0], p[1], p[2], S(0.25), S(0.21), S(0.13), [0.96, 0.96, 0.98], 0, yaw, 0, 0);
+      p = P(0, 1.37 * cr + bob, 0.14);
+      r.boxRot(p[0], p[1], p[2], S(0.17), S(0.22), S(0.11), [0.96, 0.96, 0.98], 0, yaw, 0, 0);
+      p = P(0, 1.94 * cr + bob, 0);
+      r.boxRot(p[0], p[1], p[2], S(0.37), S(0.22), S(0.37), coat, 0, yaw, 0, 0);
+      p = P(0, 1.80 * cr + bob, 0.02);
+      r.boxRot(p[0], p[1], p[2], S(0.41), S(0.08), S(0.41), fur, 0, yaw, 0, 0);
+      p = P(0.17, 2.07 * cr + bob, 0.03);
+      r.boxRot(p[0], p[1], p[2], S(0.12), S(0.12), S(0.12), fur, 0, yaw, 0, 0);
+    } else if (isSneg) {
+      p = P(0, 1.93 * cr + bob, 0);
+      r.boxRot(p[0], p[1], p[2], S(0.34), S(0.20), S(0.34), coat, 0, yaw, 0, 0);
+      p = P(0, 1.80 * cr + bob, 0.02);
+      r.boxRot(p[0], p[1], p[2], S(0.39), S(0.07), S(0.39), fur, 0, yaw, 0, 0);
+      p = P(0, 1.50 * cr + bob, 0.16);
+      r.boxRot(p[0], p[1], p[2], S(0.18), S(0.26), S(0.10), [0.97, 0.90, 0.72], 0, yaw, 0, 0);
+    } else {
+      p = P(0, 1.96 * cr + bob, 0);
+      r.boxRot(p[0], p[1], p[2], S(0.32), S(0.20), S(0.32), coat, 0, yaw, 0, 0);
+      p = P(0, 1.83 * cr + bob, 0.02);
+      r.boxRot(p[0], p[1], p[2], S(0.37), S(0.07), S(0.37), goldTrim, 0, yaw, 0, 0);
+      p = P(0.15, 2.09 * cr + bob, 0);
+      r.boxRot(p[0], p[1], p[2], S(0.10), S(0.10), S(0.10), goldTrim, 0, yaw, 0, 0);
+    }
+  }
   // Руки: плечо, предплечье, кисть
   const armSwing = opts.walk ? Math.sin(opts.walk) * 0.16 : 0;
   for (const side of [-1, 1]) {
@@ -425,7 +464,7 @@ const Game = (() => {
     return map.spawns.map(s => ({ x: s.x, z: s.z, yaw: s.yaw }));
   }
 
-  const BOT_SKINS = ['blood', 'hunter', 'frost', 'void', 'neon'];
+  const BOT_SKINS = ['ded_moroz', 'ded_moroz', 'ded_moroz', 'ded_moroz', 'ded_moroz'];
 
   function makeBot(id, team, x, z, lookX, lookZ, idx) {
     const prefix = team === 'ct' ? 'СПЕЦНАЗ-0' : 'ТЕРРОРИСТ-0';
@@ -434,9 +473,11 @@ const Game = (() => {
     return {
       id, name, team, x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(lookX - x, lookZ - z),
       hp: 100, maxHp: 100, alive: true, deadT: 0, hitFlash: 0,
-      fireCd: rnd(0.8, 1.7), react: rnd(0.3, 0.8), strafe: Math.random() < 0.5 ? 1 : -1,
-      speed: 2.4 + Math.random() * 1.1, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
-      skin: team === 'ct' ? 'neon' : BOT_SKINS[idx % BOT_SKINS.length],
+      fireCd: rnd(0.3, 0.7), react: rnd(0.12, 0.32), strafe: Math.random() < 0.5 ? 1 : -1,
+      speed: 3.3 + Math.random() * 1.3, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
+      jumpVy: 0, onGround: true, jumpCd: rnd(0.6, 1.8), crouch: false, crouchT: rnd(0.5, 1.5),
+      burstLeft: 0, burstCd: rnd(0.1, 0.5), aimErr: rnd(0.02, 0.12),
+      skin: 'ded_moroz',
       weapon: weapons[(idx + id) % weapons.length],
       kills: 0, deaths: 0, money: 800 + idx * 450,
       armor: (id % 2) * 50, bought: ['', 'броня', 'броня · дым', 'броня · флеш'][id % 4],
@@ -630,7 +671,7 @@ const Game = (() => {
     state.map = buildMap(mapId);
     state.mode = opts.mode === 'online' ? 'online' : (opts.mode === 'bomb' ? 'bomb' : 'tdm');
     state.gameMode = state.mode;
-    state.team = state.mode === 'online' ? 'ct' : (SAVE.side === 't' ? 't' : 'ct');
+    state.team = state.mode === 'online' ? 'ct' : (state.mode === 'bomb' ? 't' : (SAVE.side === 't' ? 't' : 'ct'));
     state.primaryId = null;
     state.secondaryId = teamDefaultPistol(state.team);
     state.grenades = { he: 0, flash: 0, smoke: 0, molotov: 0 };
@@ -1649,13 +1690,13 @@ const Game = (() => {
 
   function pickTarget(b, p, playerAlive) {
     const map = state.map;
-    const ex = b.x, ey = 1.55, ez = b.z;
+    const ex = b.x, ey = (b.y || 0) + (b.crouch ? 1.12 : 1.62), ez = b.z;
     let best = null, bestScore = 1e9;
     const consider = (tx, ty, tz, kind, botRef) => {
       const dx = tx - ex, dy = ty - ey, dz = tz - ez;
       const dl = Math.hypot(dx, dy, dz) || 1;
       const d2 = Math.hypot(tx - b.x, tz - b.z);
-      if (d2 > 34) return;
+      if (d2 > 42) return;
       const tw = rayWorld(map, [ex, ey, ez], [dx / dl, dy / dl, dz / dl], dl);
       const los = tw >= dl - 0.45;
       const score = d2 + (los ? 0 : 30);
@@ -1665,7 +1706,7 @@ const Game = (() => {
       }
     };
     if (b.team !== state.team && playerAlive) consider(p.pos.x, p.pos.y + p.eye - 0.1, p.pos.z, 'player', null);
-    for (const a of state.bots) if (a.alive && a.team !== b.team) consider(a.x, 1.3, a.z, 'bot', a);
+    for (const a of state.bots) if (a.alive && a.team !== b.team) consider(a.x, (a.y || 0) + (a.crouch ? 0.95 : 1.35), a.z, 'bot', a);
     return best;
   }
 
@@ -1674,8 +1715,8 @@ const Game = (() => {
     const dx = target.x - b.x, dz = target.z - b.z;
     const dist = Math.hypot(dx, dz) || 1;
     const nx = dx / dist, nz = dz / dist;
-    const muzzle = [b.x + nx * 0.62, 1.36, b.z + nz * 0.62];
-    const toT = [target.x, target.y + rnd(-0.25, 0.12), target.z];
+    const muzzle = [b.x + nx * 0.62, (b.y || 0) + (b.crouch ? 1.02 : 1.36), b.z + nz * 0.62];
+    const toT = [target.x, target.y + rnd(-0.18, 0.10), target.z];
     const d2 = [toT[0] - muzzle[0], toT[1] - muzzle[1], toT[2] - muzzle[2]];
     const l2 = Math.hypot(d2[0], d2[1], d2[2]) || 1;
     d2[0] /= l2; d2[1] /= l2; d2[2] /= l2;
@@ -1683,9 +1724,10 @@ const Game = (() => {
     const end = [muzzle[0] + d2[0] * tw, muzzle[1] + d2[1] * tw, muzzle[2] + d2[2] * tw];
     state.tracers.push({ a: muzzle, b: end, t: 0.16, max: 0.16, enemy: b.team === 't', seed: Math.random() * 100 });
     Sound.enemyShot(dist);
-    const chance = clamp(0.52 - dist * 0.012, 0.16, 0.46);
+    const chance = clamp(0.82 - dist * 0.011, 0.34, 0.72);
     if (tw >= l2 - 0.4 && Math.random() < chance) {
-      const dmg = Math.round(rnd(20, 30));
+      const wd = WEAPONS[b.weapon];
+      const dmg = Math.max(14, Math.round((wd ? wd.damage : 28) * rnd(0.55, 0.85)));
       if (target.kind === 'player') hurtPlayer(dmg);
       else if (target.bot && target.bot.alive) damageBot(target.bot, dmg, false, false);
     }
@@ -1703,22 +1745,39 @@ const Game = (() => {
       if (!b.alive) { b.deadT += dt; continue; }
       b.hitFlash = Math.max(0, b.hitFlash - dt);
       b.planting = false;
+      b.jumpCd = Math.max(0, (b.jumpCd || 0) - dt);
+      b.crouchT = Math.max(0, (b.crouchT || 0) - dt);
+      b.burstCd = Math.max(0, (b.burstCd || 0) - dt);
+      if (!b.onGround) {
+        b.jumpVy = (b.jumpVy || 0) - 15 * dt;
+        b.y = (b.y || 0) + b.jumpVy * dt;
+        if (b.y <= 0) { b.y = 0; b.jumpVy = 0; b.onGround = true; }
+      }
 
       const target = pickTarget(b, p, playerAlive);
       if (target) b.yaw = Math.atan2(target.x - b.x, target.z - b.z);
-      const sees = !!(target && target.los && target.dist < 27);
+      const sees = !!(target && target.los && target.dist < 34);
+      if (b.crouchT <= 0) {
+        b.crouch = (sees && target && target.dist > 7 && Math.random() < 0.5) || Math.random() < 0.18;
+        b.crouchT = rnd(0.8, 2.0);
+      }
+      if (b.onGround && b.jumpCd <= 0 && ((sees && Math.random() < dt * 1.4) || Math.random() < dt * 0.55 || b.stuckT > 1.1)) {
+        b.jumpVy = 5.4; b.onGround = false; b.jumpCd = rnd(1.4, 2.8);
+      }
 
       if (sees && fight) {
         b.react = Math.max(0, b.react - dt);
+        b.fireCd = Math.max(0, b.fireCd - dt);
         if (b.react <= 0) {
-          b.fireCd -= dt;
-          if (b.fireCd <= 0) {
-            b.fireCd = rnd(0.55, 1.1);
+          if ((b.burstLeft || 0) <= 0 && b.burstCd <= 0) { b.burstLeft = 2 + (b.id % 3); b.burstCd = rnd(0.45, 0.9); }
+          if ((b.burstLeft || 0) > 0 && b.fireCd <= 0) {
+            b.fireCd = rnd(0.16, 0.28);
+            b.burstLeft--;
             botShoot(b, target);
             if (state.phase !== 'fight' || state.over) return;
           }
         }
-      }
+      } else { b.burstLeft = 0; }
 
       let tx = null, tz = null;
       const planted = state.mode === 'bomb' && state.bomb && state.bomb.planted;
@@ -1760,6 +1819,14 @@ const Game = (() => {
           tz = b.z + nz * k2 * 2.2 + nx * b.strafe * 2.0;
         } else if (state.mode === 'bomb' && site) {
           tx = site.x; tz = site.z;
+        } else if (b.team === state.team && playerAlive) {
+          const dP = Math.hypot(p.pos.x - b.x, p.pos.z - b.z);
+          if (dP > 6.5) { tx = p.pos.x; tz = p.pos.z; }
+          else {
+            const ang = b.id * 1.9 + performance.now() * 0.00015;
+            const fx = p.pos.x + Math.cos(ang) * 5.2, fz = p.pos.z + Math.sin(ang) * 5.2;
+            if (validSpot(map, fx, fz, 0.5)) { tx = fx; tz = fz; } else { tx = p.pos.x; tz = p.pos.z; }
+          }
         } else {
           b.wpT -= dt;
           if (!b.wp || b.wpT <= 0) {
@@ -1785,7 +1852,7 @@ const Game = (() => {
           if (fd) { mdx = fd.x; mdz = fd.z; ml = 1; }
         }
         if (ml > 0.3) {
-          const sp = b.speed * (fight ? 1 : 0.45) * (sees ? 0.9 : 1);
+          const sp = b.speed * (fight ? 1 : 0.45) * (sees ? 0.95 : 1) * (b.crouch ? 0.68 : 1) * (b.onGround ? 1 : 1.08);
           b.x += (mdx / ml) * sp * dt; b.z += (mdz / ml) * sp * dt;
           resolveMove(map.boxes, b, 0.42);
         }
@@ -2159,6 +2226,13 @@ const Game = (() => {
     ctx.clearRect(0, 0, W, H);
     const p = state.player, vp = state.vpCache;
     if (!p || !vp) return;
+    const snowHudT = performance.now() * 0.001;
+    for (let i = 0; i < 38; i++) {
+      const sx = ((i * 137.5 + snowHudT * (28 + (i % 5) * 11)) % W + W) % W;
+      const sy = ((i * 83.3 + snowHudT * (44 + (i % 7) * 16)) % (H + 20)) - 10;
+      ctx.fillStyle = 'rgba(235,246,255,' + (0.28 + (i % 4) * 0.11) + ')';
+      ctx.beginPath(); ctx.arc(sx, sy, 1.1 + (i % 3) * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
 
     /* подписи и здоровье целей */
     const targets = state.mode === 'online' ? Array.from(state.remotes.values()) : state.bots;

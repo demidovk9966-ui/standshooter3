@@ -826,3 +826,33 @@ kbd{display:inline-block;padding:1px 5px;margin:0 2px;border-radius:4px;backgrou
 @media (max-width:900px){.buy-columns{grid-template-columns:repeat(2,1fr)}.buy-bottom{grid-template-columns:1fr}.side-panel{display:none}.nade-bar{bottom:96px}}
 @media (max-width:560px){.buy-columns{grid-template-columns:1fr}}
 @keyframes adminShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+/* ===== Зимняя новогодняя тема 2.8 ===== */
+body { background-color: #07111d; }
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9990; opacity: .5;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255,255,255,.95) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 70% 60%, rgba(210,235,255,.9) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 40% 85%, rgba(255,255,255,.85) 0 1px, transparent 1.7px);
+  background-size: 190px 190px, 260px 260px, 330px 330px;
+  animation: ss3Snow 14s linear infinite;
+}
+@keyframes ss3Snow {
+  0% { background-position: 0 0, 40px 80px, 90px 160px; }
+  100% { background-position: 30px 950px, 110px 1150px, 20px 1400px; }
+}
+.winter-banner { margin: 0 0 12px; padding: 10px 16px; border-radius: 14px; text-align: center; font-weight: 800; letter-spacing: .06em; color: #fff7e6;
+  background: linear-gradient(90deg, rgba(190,30,45,.85), rgba(38,100,160,.85), rgba(190,30,45,.85)); border: 1px solid rgba(200,230,255,.4);
+  box-shadow: 0 8px 22px rgba(0,10,25,.35), inset 0 1px 0 rgba(255,255,255,.2); }
+.hub-page { background: radial-gradient(circle at 12% 0%, rgba(120,190,255,.16), transparent 42%), radial-gradient(circle at 88% 8%, rgba(255,90,120,.12), transparent 46%); }
+.hub-page .card { border-color: rgba(160,210,255,.26); background: linear-gradient(145deg, rgba(18,38,60,.96), rgba(9,20,34,.97)); box-shadow: 0 12px 28px rgba(0,10,25,.28), inset 0 1px 0 rgba(255,255,255,.06); }
+.hub-page .card-head h3 { color: #eaf6ff; }
+.hub-page .card-head h3::before { content: '❄ '; color: #9fdcff; }
+.friends-page .fstat { background: linear-gradient(145deg, rgba(22,48,76,.95), rgba(12,27,46,.96)); border-color: rgba(180,220,255,.3); }
+.friends-page .fstat-ico { background: linear-gradient(135deg, #e63946, #9fdcff); }
+.friends-page .player-card { background: linear-gradient(135deg, rgba(22,44,70,.94), rgba(11,23,40,.96)); border-color: rgba(160,210,255,.25); }
+.friends-page .player-card.self { border-color: rgba(255,210,100,.55); }
+.friends-page .p-info b, .friends-page .f-name { color: #eaf6ff; }
+.friends-page .friends-stats .fstat.net.online { background: linear-gradient(135deg, rgba(20,82,62,.92), rgba(15,42,68,.95)); }
+.friends-page #lobbyCreateBtn, .friends-page #friendAddBtn, .friends-page #netApply { background: linear-gradient(135deg, #e63946, #ff7a59); border-color: rgba(255,220,180,.45); }
+.friends-page .local-friends .player-card, .friends-page .online-list .player-card { backdrop-filter: blur(4px); }

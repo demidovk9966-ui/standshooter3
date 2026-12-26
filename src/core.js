@@ -42,9 +42,12 @@ const SKINS = {
   hunter: { id: 'hunter', name: 'Хантер', rarity: 'epic', rarityName: 'эпический', c1: '#2a4520', c2: '#6c9a58', hi: '#c9e7b0', rgb: '120,180,100', price: 600, stats: [78, 76, 82, 72] },
   frost: { id: 'frost', name: 'Мороз', rarity: 'epic', rarityName: 'эпический', c1: '#31516f', c2: '#86c8ef', hi: '#e6f6ff', rgb: '130,200,255', price: 700, stats: [74, 86, 84, 74] },
   void: { id: 'void', name: 'Бездна', rarity: 'legend', rarityName: 'легендарный', c1: '#32205a', c2: '#7b5bd6', hi: '#d0bcff', rgb: '140,107,230', price: 900, stats: [82, 84, 76, 66] },
-  gold: { id: 'gold', name: 'Золото', rarity: 'legend', rarityName: 'легендарный', c1: '#8a5f10', c2: '#f0b532', hi: '#fff2b8', rgb: '255,197,72', price: 1200, stats: [80, 82, 80, 72] }
+  gold: { id: 'gold', name: 'Золото', rarity: 'legend', rarityName: 'легендарный', c1: '#8a5f10', c2: '#f0b532', hi: '#fff2b8', rgb: '255,197,72', price: 1200, stats: [80, 82, 80, 72] },
+  ded_moroz: { id: 'ded_moroz', name: 'Дед Мороз', rarity: 'legend', rarityName: 'новогодний', c1: '#7a0d16', c2: '#d62828', hi: '#fff4e6', rgb: '214,40,40', price: 0, defaultOwned: true, stats: [84, 80, 82, 78] },
+  snegurochka: { id: 'snegurochka', name: 'Снегурочка', rarity: 'epic', rarityName: 'новогодний', c1: '#1b4f80', c2: '#9fe8ff', hi: '#ffffff', rgb: '159,232,255', price: 1100, stats: [78, 86, 84, 76] },
+  elf: { id: 'elf', name: 'Новогодний эльф', rarity: 'rare', rarityName: 'новогодний', c1: '#1f6b3a', c2: '#8ee06a', hi: '#fff7c2', rgb: '142,224,106', price: 800, stats: [80, 84, 78, 74] }
 };
-const SHOP_ORDER = ['ash', 'neon', 'blood', 'hunter', 'frost', 'gold', 'void'];
+const SHOP_ORDER = ['ash', 'neon', 'blood', 'hunter', 'frost', 'gold', 'void', 'ded_moroz', 'snegurochka', 'elf'];
 const WEAPONS = {
   // старые id оставлены для онлайна и обратной совместимости
   rifle: { id: 'rifle', slot: 1, cat: 'rifle', side: 'both', model: 'rifle', name: 'S3-ШТУРМ AK', short: 'ШТУРМ', mag: 30, reserve: 180, damage: 32, head: 100, fireCd: 0.105, reload: 1.55, spread: 0.0042, auto: true, range: 175, speed: 220, price: 2000, knife: false },
@@ -193,7 +196,7 @@ const DEFAULT_SAVE = {
   name: 'Игрок',
   xp: 0, silver: 250, gold: 120, level: 1,
   kills: 0, shots: 0, hits: 0, wins: 0, bestRound: 0,
-  owned: ['ash'], equipped: 'ash',
+  owned: ['ash', 'ded_moroz'], equipped: 'ded_moroz',
   ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
   ownedKnives: ['kitchen_steel'], equippedKnife: 'kitchen_steel',
   weaponSkins: {}, ownedWeaponSkins: ['factory'], adminUnlocked: false, adminRainbow: false,
@@ -223,6 +226,8 @@ function loadSave() {
     owned: Array.isArray(s.owned) && s.owned.length ? Array.from(new Set(s.owned.filter(id => SKINS[id]))) : ['ash']
   };
   if (!out.owned.includes('ash')) out.owned.push('ash');
+  for (const id of SHOP_ORDER) { const sk = SKINS[id]; if (sk && sk.defaultOwned && !out.owned.includes(id)) out.owned.push(id); }
+  if (out.equipped === 'ash' && out.owned.includes('ded_moroz')) out.equipped = 'ded_moroz';
   if (!SKINS[out.equipped] || !out.owned.includes(out.equipped)) out.equipped = 'ash';
   if (!MAPS[out.map]) out.map = 'core';
   if (out.mode === 'solo') out.mode = 'tdm';

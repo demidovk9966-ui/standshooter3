@@ -586,6 +586,7 @@ const LOBBY_MODE_NAMES = { duel: 'Дуэль 1×1', custom: 'Кастомное 
 function renderFriendsSkeleton() {
   const mapOpts = Object.values(MAPS).map(m => '<option value="' + escAttr(m.id) + '"' + (m.id === SAVE.map ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
   return '<div class="hub-page friends-page">' +
+    '<div class="winter-banner">❄ Зимний сезон · Новогодний онлайн ❄</div>' +
     '<div class="friends-stats">' +
       '<div class="fstat"><div class="fstat-ico">◎</div><div><b id="fStatOnline">0</b><span>всего в сети</span></div></div>' +
       '<div class="fstat"><div class="fstat-ico">⚔</div><div><b id="fStatPlaying">0</b><span>сейчас в бою</span></div></div>' +
