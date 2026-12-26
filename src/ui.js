@@ -30,8 +30,10 @@ function renderProfile() {
   const nameInput = $('#playerName');
   if (document.activeElement !== nameInput) nameInput.value = s.name;
   $('#avatarLvl').textContent = s.level;
-  $('#rankName').textContent = rankOf(s.level);
-  $('#sideRank').textContent = rankOf(s.level);
+  const cr = compRankOf();
+  $('#rankName').textContent = cr ? cr.name : rankOf(s.level);
+  $('#sideRank').textContent = cr ? cr.name : rankOf(s.level);
+  const cb = $('#calibBox'); if (cb) cb.innerHTML = calibBoxHtml();
   $('#xpText').textContent = s.xp + ' / ' + need;
   $('#xpBar').style.width = clamp(s.xp / need * 100, 0, 100) + '%';
   $('#coins').textContent = s.silver;
@@ -89,13 +91,44 @@ function claimDaily() {
   toast('Награда получена: +' + coins + ' монет', 2600, 'ok');
 }
 
-const MODE_NAMES = { online: 'онлайн FFA', tdm: 'командный бой', bomb: 'закладка бомбы' };
+const MODE_NAMES = { online: 'онлайн FFA', tdm: 'командный бой', bomb: 'закладка бомбы', allies: 'союзники 2×2', tsarev: 'царёвы 5×5', duel: 'дуэль 1×1' };
 function updatePlaySub() {
   const el = $('#playSub'); if (!el) return;
   const m = MAPS[SAVE.map] || MAPS.core;
   if (SAVE.mode === 'online') el.textContent = 'онлайн · ' + m.name.toLowerCase() + ' · до 20 убийств';
   else if (SAVE.mode === 'bomb') el.textContent = 'закладка бомбы · ' + m.name.toLowerCase() + ' · 60 секунд';
+  else if (SAVE.mode === 'allies') el.textContent = 'союзники 2×2 · ' + m.name.toLowerCase() + ' · калибровка';
+  else if (SAVE.mode === 'tsarev') el.textContent = 'царёвы 5×5 · ' + m.name.toLowerCase() + ' · калибровка';
+  else if (SAVE.mode === 'duel') el.textContent = 'дуэль 1×1 · ' + m.name.toLowerCase() + ' · калибровка';
   else el.textContent = 'командный бой · ' + m.name.toLowerCase() + ' · 60 секунд';
+}
+function compRankOf() {
+  const ranks = SAVE.ranks || {};
+  let best = null, bestIdx = -1;
+  for (const m of CALIB_MODES) {
+    const r = ranks[m]; if (!r) continue;
+    const idx = CALIB_RANKS.findIndex(x => x.id === r);
+    if (idx > bestIdx) { bestIdx = idx; best = r; }
+  }
+  return best ? calibRankById(best) : null;
+}
+function calibBoxHtml() {
+  const best = compRankOf();
+  const rankLine = best
+    ? '<div class="calib-best" style="--rk:' + best.color + '"><i>СОРЕВНОВАТЕЛЬНЫЙ РАНГ</i><b>' + esc(best.name.toUpperCase()) + '</b></div>'
+    : '<div class="calib-best"><i>КАЛИБРОВКА</i><b>10 КАТОК ЗА РЕЖИМ</b></div>';
+  const rows = CALIB_MODES.map(m => {
+    const c = calibModeOf(SAVE, m);
+    const games = c.w + c.l;
+    const done = c.done && c.rank;
+    const rk = done ? calibRankById(c.rank) : null;
+    const pct = clamp(games / CALIB_GAMES * 100, 0, 100);
+    return '<div class="calib-row"><span>' + esc(CALIB_MODE_NAMES[m]) + '</span>' +
+      (done ? '<b style="color:' + (rk ? rk.color : '#fff') + '">' + esc(rk ? rk.name : '—') + ' · ' + c.w + '–' + c.l + '</b>'
+        : '<b>' + c.w + ' побед · ' + c.l + ' пораж. · ' + games + '/' + CALIB_GAMES + '</b>') +
+      '<div class="calib-bar"><i style="width:' + pct + '%;background:' + (done && rk ? rk.color : 'var(--accent)') + '"></i></div></div>';
+  }).join('');
+  return rankLine + rows;
 }
 
 function applyModeUI() {
@@ -106,7 +139,9 @@ function applyModeUI() {
 
 function setMode(mode) {
   if (!MODE_NAMES[mode]) return;
-  SAVE.mode = mode; saveNow(); applyModeUI(); Sound.ui();
+  SAVE.mode = mode;
+  if (mode === 'tsarev' && !MAPS[SAVE.map]) SAVE.map = 'sandstone';
+  saveNow(); applyModeUI(); Sound.ui();
   if (mode === 'online' && Net.status !== 'online') {
     toast('Сервер пока не в сети — при старте попробуем подключиться ещё раз', 2600);
     Net.waitOnline(900);
@@ -120,7 +155,9 @@ function renderMaps() {
   const tones = {
     core: 'linear-gradient(135deg,#33465f,#141d2a)',
     port: 'linear-gradient(135deg,#523526,#1d1512)',
-    dunes: 'linear-gradient(135deg,#5c4a2b,#241d12)'
+    dunes: 'linear-gradient(135deg,#5c4a2b,#241d12)',
+    sakura: 'linear-gradient(135deg,#7a3b62,#2a1626)',
+    sandstone: 'linear-gradient(135deg,#8a6234,#2b2013)'
   };
   Object.values(MAPS).forEach(m => {
     const btn = document.createElement('button');
@@ -181,6 +218,9 @@ function renderLobbyFriends() {
   }
   rows.slice(0, 7).forEach(r => {
     const li = document.createElement('li');
+    li.dataset.fid = String(r.id || '');
+    li.dataset.fname = String(r.name || 'Игрок');
+    li.title = 'Правая кнопка мыши — пригласить в лобби';
     const tag = r.clan ? '<small>[' + esc(r.clan) + ']</small>' : '';
     const playing = r.status === 'playing';
     const status = playing ? (r.lobbyId ? 'в лобби' : 'в игре') : (r.online ? 'в сети' : 'не в сети');
@@ -188,6 +228,64 @@ function renderLobbyFriends() {
       '<div class="f-name">' + esc(r.name) + tag + '<small style="opacity:.55;margin-left:5px">#' + esc(String(r.id)) + '</small></div>' +
       '<div class="f-status ' + (playing ? 'playing' : (r.online ? '' : 'off')) + '">' + status + '</div>';
     ul.appendChild(li);
+  });
+}
+
+/* ---------- правая кнопка на друге в боковом меню: пригласить в лобби ---------- */
+function hideFriendCtx() { const el = $('#friendCtx'); if (el) el.classList.add('hidden'); }
+function showFriendCtx(x, y, fid, fname) {
+  let menu = $('#friendCtx');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'friendCtx'; menu.className = 'friend-ctx hidden';
+    document.body.appendChild(menu);
+  }
+  menu.dataset.fid = String(fid || '');
+  menu.dataset.fname = String(fname || 'Игрок');
+  menu.innerHTML = '<div class="fc-head">' + esc(fname || 'Игрок') + ' · пригласить в лобби</div>' +
+    '<button type="button" data-fctx-mode="allies">Союзники 2×2 · с другом против ботов</button>' +
+    '<button type="button" data-fctx-mode="tsarev">Царёвы 5×5 · Сэндстоун</button>' +
+    '<button type="button" data-fctx-mode="duel">Дуэль 1×1 · калибровка</button>' +
+    '<button type="button" data-fctx-mode="ffa">Онлайн FFA</button>';
+  menu.classList.remove('hidden');
+  const w = menu.offsetWidth || 250, h = menu.offsetHeight || 180;
+  menu.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, x)) + 'px';
+  menu.style.top = Math.max(6, Math.min(window.innerHeight - h - 6, y)) + 'px';
+}
+async function inviteFriendToLobby(fid, fname, mode) {
+  hideFriendCtx();
+  if (!fid) return;
+  if (Net.status !== 'online') { toast('Онлайн-сервер недоступен — приглашение не отправить', 2600, 'bad'); return; }
+  const map = mode === 'tsarev' ? 'sandstone' : (MAPS[SAVE.map] ? SAVE.map : 'core');
+  const maxPlayers = mode === 'tsarev' ? 10 : (mode === 'allies' ? 2 : (mode === 'duel' ? 2 : 12));
+  const lobbyName = (SAVE.name || 'Игрок').slice(0, 14) + ' · ' + (CALIB_MODES_SHORT[mode] || 'FFA');
+  try {
+    const joined = await Net.createLobby({ name: lobbyName, mode, map, maxPlayers });
+    const lid = joined && joined.lobby ? joined.lobby.id : '';
+    Net.send({ t: 'friend_invite', id: fid, lobbyId: lid, mode, map, name: lobbyName });
+    Net.send({ t: 'chat', text: '@' + (fname || 'Друг') + ', приглашаю в лобби «' + lobbyName + '»!' });
+    toast('Приглашение отправлено: ' + (fname || 'Друг') + ' · ' + (CALIB_MODES_SHORT[mode] || 'FFA'), 3000, 'ok');
+    closeHub();
+    Game.play('online', map, { roomId: lid });
+  } catch (e) {
+    toast('Не удалось создать лобби: ' + (e && e.message || 'ошибка'), 3000, 'bad');
+  }
+}
+function bindFriendCtx() {
+  document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('#friendCtx')) hideFriendCtx(); });
+  document.addEventListener('contextmenu', e => {
+    const li = e.target.closest ? e.target.closest('#friendsList li[data-fid], #localFriendsList .player-card[data-fid], #onlinePlayersList .player-card[data-fid]') : null;
+    if (!li) return;
+    const fid = li.dataset.fid || '';
+    if (!fid || fid === String(Net.id || '')) return;
+    e.preventDefault();
+    showFriendCtx(e.clientX, e.clientY, fid, li.dataset.fname || 'Игрок');
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('#friendCtx button[data-fctx-mode]') : null;
+    if (!b) return;
+    const menu = $('#friendCtx');
+    inviteFriendToLobby(menu && menu.dataset.fid, menu && menu.dataset.fname, b.dataset.fctxMode);
   });
 }
 
@@ -242,6 +340,16 @@ function onNetUi(evt, data) {
     toast(data.reason, 3200, 'bad');
   } else if (evt === 'lobby_update' && HUB_TAB === 'friends') {
     refreshFriendsHub();
+  } else if (evt === 'invite' && data) {
+    const modeName = LOBBY_MODE_NAMES[data.mode] || 'Лобби';
+    const mapName = (MAPS[data.map] && MAPS[data.map].name) || data.map || '';
+    toast((data.fromName || 'Друг') + ' приглашает в лобби «' + (data.lobbyName || modeName) + '»', 3600, 'ok');
+    if (!Game.state.active) {
+      openModal('Приглашение в лобби',
+        '<p style="margin:0 0 12px">' + esc(data.fromName || 'Друг') + ' приглашает вас сыграть: <b>' + esc(modeName) + '</b>' + (mapName ? ' · карта «' + esc(mapName) + '»' : '') + '.</p>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="primary" data-invite-accept="' + escAttr(data.lobbyId || '') + '|' + escAttr(data.map || 'core') + '">Принять и войти</button>' +
+        '<button type="button" class="secondary" data-invite-decline="1">Позже</button></div>');
+    }
   }
   updateNetBadges();
   if (evt === 'chat' && HUB_TAB === 'friends') renderLobbyChat();
@@ -342,6 +450,7 @@ function invWeaponCardsHtml() {
       '<div class="skin-swatch" style="background:' + paint + ';display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">' + esc(w.short || w.name) + '</div>' +
       '<h4>' + esc(w.name) + '</h4><small>' + esc((WEAPON_SKINS[cur] || WEAPON_SKINS.factory).name) + (eq ? ' · ЭКИПИРОВАНО' : '') + '</small>' +
       '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">' + chips + adminChip + '</div>' +
+      stickerSlotsHtml(id) +
       '<div class="buy-row"><b>' + (eq ? 'В руках' : 'В арсенале') + '</b>' + (eq ? '<span class="owned-tag">АКТИВНО</span>' : '<button type="button" data-weapon-equip="' + id + '">Экипировать</button>') + '</div></div>';
   }).join('');
 }
@@ -350,7 +459,7 @@ function invKnifeCardsHtml() {
   return ids.map(id => {
     const k = KNIVES[id] || KNIVES.kitchen_steel;
     const eq = SAVE.equippedKnife === id;
-    const label = k.type === 'butterfly' ? 'БАБОЧКА' : (k.type === 'karambit' ? 'КЕРАМБИТ' : 'КУХОННЫЙ');
+    const label = k.type === 'butterfly' ? 'БАБОЧКА' : (k.type === 'karambit' ? 'КЕРАМБИТ' : (k.type === 'm9' ? 'M9' : 'КУХОННЫЙ'));
     const paint = SAVE.adminUnlocked && SAVE.adminRainbow ? 'linear-gradient(135deg,#ff3b6b,#ffd35a 30%,#5ae8ff 60%,#8f7dff)' : ('linear-gradient(135deg,' + k.c1 + ',' + k.c2 + ' 60%,' + k.grip + ')');
     return '<div class="shop-card' + (eq ? ' featured' : '') + '"><div class="skin-swatch" style="background:' + paint + ';display:grid;place-items:center;font-size:14px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">' + label + '</div><h4>' + esc(k.name) + '</h4><small>' + esc(k.desc || '') + '</small><div class="buy-row"><b>' + (eq ? 'В руках' : 'В коллекции') + '</b>' + (eq ? '<span class="owned-tag">АКТИВНО</span>' : '<button type="button" data-knife-equip="' + id + '">Экипировать</button>') + '</div></div>';
   }).join('');
@@ -581,7 +690,7 @@ async function copyClanInvite() {
 /* =========================================================
    ВКЛАДКА «ДРУЗЬЯ»
    ========================================================= */
-const LOBBY_MODE_NAMES = { duel: 'Дуэль 1×1', custom: 'Кастомное лобби', ffa: 'Онлайн FFA' };
+const LOBBY_MODE_NAMES = { duel: 'Дуэль 1×1', custom: 'Кастомное лобби', ffa: 'Онлайн FFA', allies: 'Союзники 2×2 (с другом против ботов)', tsarev: 'Царёвы 5×5 · Сэндстоун' };
 
 function renderFriendsSkeleton() {
   const mapOpts = Object.values(MAPS).map(m => '<option value="' + escAttr(m.id) + '"' + (m.id === SAVE.map ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('');
@@ -597,7 +706,7 @@ function renderFriendsSkeleton() {
       '<div class="card-head"><h3>Лобби и дуэли 1×1</h3><button class="mini-btn" id="lobbyRefreshBtn" type="button">Обновить</button></div>' +
       '<div class="friends-toolbar" style="flex-wrap:wrap">' +
         '<input class="text-field" id="lobbyNameInput" maxlength="20" placeholder="Название лобби" autocomplete="off" style="min-width:170px;flex:1 1 170px">' +
-        '<select class="text-field" id="lobbyModeSelect" style="max-width:180px;width:auto"><option value="duel">Дуэль 1×1</option><option value="custom" selected>Кастомное лобби</option><option value="ffa">Онлайн FFA</option></select>' +
+        '<select class="text-field" id="lobbyModeSelect" style="max-width:220px;width:auto"><option value="allies">Союзники 2×2 · с другом против ботов</option><option value="tsarev">Царёвы 5×5 · Сэндстоун</option><option value="duel">Дуэль 1×1 · калибровка</option><option value="custom" selected>Кастомное лобби</option><option value="ffa">Онлайн FFA</option></select>' +
         '<select class="text-field" id="lobbyMapSelect" style="max-width:140px;width:auto">' + mapOpts + '</select>' +
         '<select class="text-field" id="lobbyMaxSelect" style="max-width:120px;width:auto"><option value="4">до 4</option><option value="6" selected>до 6</option><option value="8">до 8</option><option value="12">до 12</option></select>' +
         '<button id="lobbyCreateBtn" type="button">Создать лобби</button>' +
@@ -757,7 +866,7 @@ function refreshFriendsHub() {
       lobbyWrap.innerHTML = lobbies.map(l => {
         const full = l.full || (l.count || 0) >= (l.maxPlayers || 12);
         return '<div class="player-card">' +
-          '<div class="p-ava playing">' + esc(String(l.mode === 'duel' ? '1×1' : 'LOB').slice(0, 3)) + '</div>' +
+          '<div class="p-ava playing">' + esc(String(l.mode === 'duel' ? '1×1' : (l.mode === 'allies' ? '2×2' : (l.mode === 'tsarev' ? '5×5' : 'LOB'))).slice(0, 3)) + '</div>' +
           '<div class="p-info"><b>' + esc(l.name || ('Лобби ' + l.id)) + ' <small style="opacity:.6">#' + esc(l.id) + '</small></b>' +
           '<span>' + esc(LOBBY_MODE_NAMES[l.mode] || 'Лобби') + ' · ' + esc((MAPS[l.map] && MAPS[l.map].name) || l.map) + ' · ' + (l.count || 0) + '/' + (l.maxPlayers || 12) + ' · хост ' + esc(l.hostName || 'Игрок') + '</span></div>' +
           '<div class="p-actions"><button class="mini-btn' + (full ? '' : ' go') + '" type="button" data-lobbyjoin="' + escAttr(l.id) + '"' + (full ? ' disabled' : '') + '>' + (full ? 'Заполнено' : 'Войти') + '</button></div></div>';
@@ -935,7 +1044,61 @@ function confirmReset() {
    ВКЛАДКА «МАГАЗИН»
    ========================================================= */
 let SHOP_TAB = 'skins';
-const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['wskins', 'Скины оружия'], ['packs', 'Наборы'], ['currency', 'Голда'], ['admin', 'Админ-скины']];
+const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['wskins', 'Скины оружия'], ['stickers', 'Стикеры'], ['gloves', 'Перчатки'], ['packs', 'Наборы'], ['currency', 'Голда'], ['admin', 'Админ-скины']];
+function shopBuySticker(id) {
+  const st = STICKERS[id]; if (!st) return;
+  SAVE.ownedStickers = SAVE.ownedStickers || [];
+  if (SAVE.ownedStickers.includes(id)) { toast('Стикер «' + st.name + '» уже в коллекции — наклейте его в инвентаре', 2400); return; }
+  if (SAVE.silver < st.price) { toast('Недостаточно серебра: нужно ◆ ' + st.price, 2400, 'bad'); return; }
+  SAVE.silver -= st.price; SAVE.ownedStickers.push(id); saveNow(); renderProfile(); renderHub();
+  toast('Куплен стикер: ' + st.glyph + ' ' + st.name, 2400, 'ok');
+}
+function shopBuyGlove(id) {
+  const g = GLOVES[id]; if (!g) return;
+  SAVE.ownedGloves = SAVE.ownedGloves || ['gloves_default'];
+  if (SAVE.ownedGloves.includes(id)) { SAVE.equippedGlove = id; saveNow(); renderHub(); toast('Экипированы перчатки: ' + g.name, 2200, 'ok'); return; }
+  if (SAVE.silver < g.price) { toast('Недостаточно серебра: нужно ◆ ' + g.price, 2400, 'bad'); return; }
+  SAVE.silver -= g.price; SAVE.ownedGloves.push(id); SAVE.equippedGlove = id; saveNow(); renderProfile(); renderHub();
+  toast('Куплены и надеты перчатки: ' + g.name, 2400, 'ok');
+}
+function equipGlove(id) {
+  if (!GLOVES[id] || !(SAVE.ownedGloves || []).includes(id)) return;
+  SAVE.equippedGlove = id; saveNow(); renderHub(); toast('Надеты перчатки: ' + GLOVES[id].name, 2200, 'ok');
+}
+function applyStickerToWeapon(wid, slot, sid) {
+  if (!WEAPONS[wid] || wid === 'knife') return;
+  const arr = (SAVE.weaponStickers && SAVE.weaponStickers[wid]) ? SAVE.weaponStickers[wid].slice() : [];
+  while (arr.length < MAX_STICKERS_PER_WEAPON) arr.push('');
+  if (sid) {
+    if (!STICKERS[sid] || !(SAVE.ownedStickers || []).includes(sid)) { toast('Сначала купите этот стикер', 2200, 'bad'); return; }
+    arr[+slot] = sid;
+    for (let i = 0; i < arr.length; i++) if (i !== +slot && arr[i] === sid) arr[i] = '';
+  } else arr[+slot] = '';
+  const clean = arr.filter(Boolean);
+  SAVE.weaponStickers = SAVE.weaponStickers || {};
+  if (clean.length) SAVE.weaponStickers[wid] = clean.slice(0, MAX_STICKERS_PER_WEAPON); else delete SAVE.weaponStickers[wid];
+  saveNow(); renderHub();
+  toast(sid ? 'Стикер «' + STICKERS[sid].name + '» наклеен на ' + (WEAPONS[wid].short || WEAPONS[wid].name) : 'Стикер снят с оружия', 2200, 'ok');
+}
+function stickerSlotsHtml(wid) {
+  const cur = (SAVE.weaponStickers && SAVE.weaponStickers[wid]) ? SAVE.weaponStickers[wid].slice() : [];
+  const owned = SAVE.ownedStickers || [];
+  let html = '<div class="sticker-slots" data-wid="' + escAttr(wid) + '">';
+  for (let i = 0; i < MAX_STICKERS_PER_WEAPON; i++) {
+    const curId = cur[i] || '';
+    const opts = ['<option value="">— пусто —</option>'].concat(owned.map(id => {
+      const st = STICKERS[id]; if (!st) return '';
+      return '<option value="' + escAttr(id) + '"' + (curId === id ? ' selected' : '') + '>' + st.glyph + ' ' + esc(st.name) + '</option>';
+    })).join('');
+    html += '<label class="sticker-slot"><span>' + (i + 1) + '</span>' +
+      (curId && STICKERS[curId] ? '<i style="background:' + STICKER0_BG(curId) + '">' + STICKERS[curId].glyph + '</i>' : '<i>+</i>') +
+      '<select data-sticker-slot="' + escAttr(wid) + '|' + i + '">' + opts + '</select></label>';
+  }
+  html += '</div>';
+  if (!owned.length) html += '<small class="hint-text">Стикеров пока нет — купите их в магазине во вкладке «Стикеры».</small>';
+  return html;
+}
+function STICKER0_BG(id) { const st = STICKERS[id]; return st ? ('linear-gradient(135deg,' + st.c1 + ',' + st.c2 + ')') : '#333'; }
 function shopWalletHtml() {
   return '<div class="shop-wallet-row"><div class="shop-wallet-pill coins">◆ ' + SAVE.silver + ' серебра</div><div class="shop-wallet-pill crystals">★ ' + (SAVE.gold || 0) + ' голды</div></div>';
 }
@@ -1000,8 +1163,23 @@ function renderShopHub() {
       const k = KNIVES[id], own = SAVE.ownedKnives.includes(id), eq = SAVE.equippedKnife === id;
       const btn = own ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-knife-equip="' + id + '">Экипировать</button>')
         : '<button type="button" data-knife-buy="' + id + '"' + (SAVE.gold < k.priceGold ? ' disabled' : '') + '>Купить ★ ' + k.priceGold + '</button>';
-      const label = k.type === 'butterfly' ? 'НОЖ-БАБОЧКА' : (k.type === 'karambit' ? 'КЕРАМБИТ' : 'КУХОННЫЙ НОЖ');
+      const label = k.type === 'butterfly' ? 'НОЖ-БАБОЧКА' : (k.type === 'karambit' ? 'КЕРАМБИТ' : (k.type === 'm9' ? 'M9' : 'КУХОННЫЙ НОЖ'));
       return '<div class="shop-card' + (k.type !== 'kitchen' ? ' featured' : '') + '"><div class="skin-swatch" style="background:linear-gradient(135deg,' + k.c1 + ',' + k.c2 + ' 60%,' + k.grip + ');display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">' + label + '</div><h4>' + esc(k.name) + '</h4><small>' + esc(k.desc) + '</small><div class="buy-row"><b>' + (own ? 'В коллекции' : '★ ' + k.priceGold + ' голды') + '</b>' + btn + '</div></div>';
+    }).join('') + '</div>';
+  } else if (SHOP_TAB === 'stickers') {
+    const owned = SAVE.ownedStickers || [];
+    content = '<div class="shop-grid">' + STICKER_ORDER.map(id => {
+      const st = STICKERS[id], own = owned.includes(id);
+      const btn = own ? '<span class="owned-tag">КУПЛЕНО</span>' : '<button type="button" data-sticker-buy="' + id + '"' + (SAVE.silver < st.price ? ' disabled' : '') + '>Купить ◆ ' + st.price + '</button>';
+      return '<div class="shop-card sticker-card"><div class="skin-swatch sticker-swatch" style="background:linear-gradient(135deg,' + st.c1 + ',' + st.c2 + ')"><span>' + st.glyph + '</span></div><h4>' + esc(st.name) + '</h4><small class="rarity-' + st.rarity + '">стикер · наклеивается на оружие</small><div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + st.price) + '</b>' + btn + '</div></div>';
+    }).join('') + '</div>';
+  } else if (SHOP_TAB === 'gloves') {
+    const owned = SAVE.ownedGloves || ['gloves_default'];
+    content = '<div class="shop-grid">' + GLOVE_ORDER.map(id => {
+      const g = GLOVES[id], own = owned.includes(id), eq = SAVE.equippedGlove === id;
+      const btn = own ? (eq ? '<span class="owned-tag">НА РУКАХ</span>' : '<button type="button" data-glove-equip="' + id + '">Надеть</button>')
+        : '<button type="button" data-glove-buy="' + id + '"' + (SAVE.silver < g.price ? ' disabled' : '') + '>Купить ◆ ' + g.price + '</button>';
+      return '<div class="shop-card' + (eq ? ' featured' : '') + '"><div class="skin-swatch" style="background:linear-gradient(135deg,' + g.c1 + ',' + g.c2 + ');display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">ПЕРЧАТКИ</div><h4>' + esc(g.name) + '</h4><small>' + esc(g.desc) + '</small><div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + g.price) + '</b>' + btn + '</div></div>';
     }).join('') + '</div>';
   } else if (SHOP_TAB === 'weapons') {
     content = '<div class="shop-grid">' + ['rifle', 'pistol', 'knife'].map(id => {
@@ -1126,6 +1304,9 @@ function bindHubEvents() {
     }
     if (t.dataset.knifeBuy) { shopBuyKnife(t.dataset.knifeBuy); return; }
     if (t.dataset.knifeEquip) { shopEquipKnife(t.dataset.knifeEquip); return; }
+    if (t.dataset.stickerBuy) { shopBuySticker(t.dataset.stickerBuy); return; }
+    if (t.dataset.gloveBuy) { shopBuyGlove(t.dataset.gloveBuy); return; }
+    if (t.dataset.gloveEquip) { equipGlove(t.dataset.gloveEquip); return; }
     if (t.dataset.goldPack) { shopBuyGoldPack(t.dataset.goldPack); return; }
     if (t.dataset.pack) { shopBuyPack(t.dataset.pack); return; }
     if (t.dataset.exchange) { shopExchange(t.dataset.exchange); return; }
@@ -1205,6 +1386,14 @@ function bindHubEvents() {
     }
   });
 
+  body.addEventListener('change', e => {
+    const t = e.target;
+    if (t && t.dataset && t.dataset.stickerSlot) {
+      const pr = String(t.dataset.stickerSlot).split('|');
+      applyStickerToWeapon(pr[0], +pr[1] || 0, t.value || '');
+    }
+  });
+
   body.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'friendAddInput') { e.preventDefault(); const inp = e.target; addFriendById(inp.value); inp.value = ''; }
@@ -1255,7 +1444,18 @@ function boot() {
   $('#netPill').addEventListener('click', () => openHub('friends'));
 
   $('#modalClose').addEventListener('click', closeModal);
-  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+  $('#modal').addEventListener('click', e => {
+    if (e.target.id === 'modal') { closeModal(); return; }
+    const acc = e.target.closest ? e.target.closest('[data-invite-accept]') : null;
+    if (acc) {
+      const pr = String(acc.dataset.inviteAccept || '').split('|');
+      closeModal();
+      if (pr[0]) { closeHub(); Game.play('online', MAPS[pr[1]] ? pr[1] : 'core', { roomId: pr[0] }); }
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-invite-decline]')) closeModal();
+  });
+  bindFriendCtx();
 
   $('#btnDaily').addEventListener('click', claimDaily);
 

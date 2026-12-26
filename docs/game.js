@@ -32,24 +32,37 @@ function rainbowPalette(seed) {
   const h = t + off;
   return [hslToRgb(h, 0.95, 0.55), hslToRgb(h + 0.22, 0.95, 0.68), hslToRgb(h + 0.48, 0.9, 0.80), hslToRgb(h + 0.74, 0.75, 0.16)];
 }
-function weaponPaletteFor(weaponId) {
-  if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow) return rainbowPalette(weaponId || 'weapon');
-  const sid = (SAVE.weaponSkins && SAVE.weaponSkins[weaponId]) || 'factory';
+function weaponPaletteById(weaponId, skinId) {
+  if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow && (!skinId || skinId === 'admin_rainbow')) return rainbowPalette(weaponId || 'weapon');
+  if (skinId === 'admin_rainbow') return rainbowPalette(weaponId || 'weapon');
+  const sid = skinId || (SAVE.weaponSkins && SAVE.weaponSkins[weaponId]) || 'factory';
   const sk = (typeof WEAPON_SKINS !== 'undefined' && WEAPON_SKINS[sid]) || (typeof WEAPON_SKINS !== 'undefined' ? WEAPON_SKINS.factory : null);
   if (!sk || sk.admin) return [[0.18, 0.23, 0.30], [0.56, 0.65, 0.74], [0.88, 0.92, 0.96], [0.08, 0.10, 0.13]];
   return [rgb01(sk.c1, '#2f3b4d'), rgb01(sk.c2, '#9fb2c8'), rgb01(sk.c3, '#eef4fb'), rgb01(sk.c4, '#141a22')];
+}
+function weaponPaletteFor(weaponId) {
+  const localSkin = (typeof SAVE !== 'undefined' && SAVE.weaponSkins && SAVE.weaponSkins[weaponId]) || 'factory';
+  return weaponPaletteById(weaponId, localSkin);
 }
 function knifePalette(k) {
   if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow) return rainbowPalette('knife' + ((k && k.type) || ''));
   const kn = k || KNIVES.kitchen_steel;
   return [rgb01(kn.c1, '#7c8798'), rgb01(kn.c2, '#dfe7f2'), [0.90, 0.94, 0.99], rgb01(kn.grip, '#202733')];
 }
+function gloveTintFor(id) {
+  const g = (typeof GLOVES !== 'undefined' && GLOVES[id]) || (typeof GLOVES !== 'undefined' ? GLOVES.gloves_default : null);
+  if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow) { const p = rainbowPalette('gloves'); return [p[0][0] * 1.25 + 0.12, p[0][1] * 1.25 + 0.12, p[0][2] * 1.25 + 0.12]; }
+  if (!g) return [0.55, 0.6, 0.68];
+  const c = rgb01(g.c2, '#313b4a');
+  return [c[0] * 1.35 + 0.08, c[1] * 1.35 + 0.08, c[2] * 1.35 + 0.08];
+}
 function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
   opts = opts || {};
   const data = window.SS3_MODELS && window.SS3_MODELS[key];
-  if (!data || !r || !r.ok) return false;
+  if (!data || !r || !r.ok) return null;
   const s = scale || 1;
-  if (opts.palette) r.setPalette(opts.palette[0], opts.palette[1], opts.palette[2], opts.palette[3]);
+  const pal = opts.palette || null;
+  if (pal) r.setPalette(pal[0], pal[1], pal[2], pal[3]);
   const baseRoot = M4.modelEuler(M4.create(), x, y, z, s, s, s, rx || 0, ry || 0, rz || 0);
   const root = M4.create();
   root.set(baseRoot);
@@ -57,31 +70,68 @@ function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
     const loc = M4.modelEuler(M4.create(), 0, 0, 0, 1, 1, 1, opts.spinX || 0, opts.spinY || 0, opts.spinZ || 0);
     M4.mul(root, baseRoot, loc);
   }
+  // Левая рука, нарисованная на правой стороне: зеркалим кисти по X, чтобы большие пальцы смотрели внутрь
+  const mirror = opts.mirrorHands ? -1 : 1;
+  const baseHands = mirror === -1 ? M4.modelEuler(M4.create(), x, y, z, s * -1, s, s, rx || 0, ry || 0, rz || 0) : baseRoot;
+  const glove = opts.glove || null;
   let drew = false;
   for (const p of data.parts) {
+    const isHands = p.viewOnly || p.name === 'hands';
     if (p.viewOnly && !opts.hands) continue;
     // кисти не участвуют в вертушке ножа — вращается только сам нож вокруг шарнира в руке
-    let mat = p.viewOnly ? baseRoot : root;
+    let mat = isHands ? baseHands : root;
     const lp = opts.parts && opts.parts[p.name];
-    if (lp) {
+    if (lp && !isHands) {
       const loc = M4.modelEuler(M4.create(), 0, 0, 0, 1, 1, 1, lp[0] || 0, lp[1] || 0, lp[2] || 0);
       mat = M4.create();
       M4.mul(mat, root, loc);
     }
-    if (r.drawModelPart(key, p, mat)) drew = true;
+    if (isHands && glove) { r.setPalette(glove[0], glove[1], glove[2], glove[3]); if (r.drawModelPart(key, p, mat, glove.tint)) drew = true; if (pal) r.setPalette(pal[0], pal[1], pal[2], pal[3]); }
+    else if (r.drawModelPart(key, p, mat)) drew = true;
   }
   if (opts.extraHandsKey && opts.hands && !data.parts.some(p => p.viewOnly)) {
     const hd = window.SS3_MODELS && window.SS3_MODELS[opts.extraHandsKey];
     const hp = hd && hd.parts.find(p => p.viewOnly || p.name === 'hands');
-    if (hp) r.drawModelPart(opts.extraHandsKey, hp, baseRoot);
+    if (hp) {
+      if (glove) { r.setPalette(glove[0], glove[1], glove[2], glove[3]); r.drawModelPart(opts.extraHandsKey, hp, baseHands, glove.tint); if (pal) r.setPalette(pal[0], pal[1], pal[2], pal[3]); }
+      else r.drawModelPart(opts.extraHandsKey, hp, baseHands);
+    }
   }
-  return drew;
+  if (opts.stickers && opts.stickers.length && typeof STICKERS !== 'undefined') {
+    const pistol = !!opts.isPistol;
+    const slots = pistol
+      ? [[-0.05, 0.06, -0.07], [-0.05, 0.06, -0.01], [-0.05, 0.06, 0.05], [-0.05, 0.085, 0.01]]
+      : [[-0.075, 0.055, -0.24], [-0.075, 0.055, -0.14], [-0.075, 0.055, -0.04], [-0.075, 0.055, 0.06]];
+    const sz = pistol ? 0.06 : 0.078;
+    for (let i = 0; i < Math.min(opts.stickers.length, slots.length); i++) {
+      const st = STICKERS[opts.stickers[i]]; if (!st) continue;
+      const pos = slots[i];
+      const c1 = rgb01(st.c1, '#333a44'), c2 = rgb01(st.c2, '#f3f7fc');
+      if (r.boxMat) {
+        r.boxMat(root, pos[0], pos[1], pos[2], 0.016, sz, sz, c1, 0.42);
+        r.boxMat(root, pos[0] - 0.008, pos[1], pos[2], 0.016, sz * 0.62, sz * 0.62, c2, 0.5);
+        r.boxMat(root, pos[0] - 0.016, pos[1], pos[2], 0.016, sz * 0.24, sz * 0.24, c1, 0.42);
+      }
+    }
+  }
+  return drew ? root : null;
 }
 function knifeModelKey(k) {
   if (!k) return 'knife_kitchen';
   if (k.type === 'butterfly') return 'knife_butterfly';
   if (k.type === 'karambit') return 'knife_karambit';
   return 'knife_kitchen';
+}
+function gloveDrawParams(id) {
+  const gid = id || (typeof SAVE !== 'undefined' && SAVE.equippedGlove) || 'gloves_default';
+  const g = (typeof GLOVES !== 'undefined' && GLOVES[gid]) || { c1: '#1c222c', c2: '#313b4a' };
+  const c1 = rgb01(g.c1, '#1c222c'), c2 = rgb01(g.c2, '#313b4a');
+  return { tint: gloveTintFor(gid), glove: [c1, c2, [Math.min(1, c2[0] * 1.2 + 0.1), Math.min(1, c2[1] * 1.2 + 0.1), Math.min(1, c2[2] * 1.2 + 0.1)], c1] };
+}
+function weaponStickersFor(weaponId) {
+  if (typeof SAVE === 'undefined' || !SAVE.weaponStickers) return [];
+  const arr = SAVE.weaponStickers[weaponId];
+  return Array.isArray(arr) ? arr.slice(0, MAX_STICKERS_PER_WEAPON) : [];
 }
 
 /* ---------- 3D-герой (используется в лобби и в бою) ---------- */
@@ -209,26 +259,39 @@ function drawHero3D(r, x, y, z, yaw, opts) {
     const wd = WEAPONS[wid];
     const mk = weaponModelKey(wid === 'pistol' ? 'pistol' : wid);
     const isP = (wd && wd.cat === 'pistol') || wid === 'pistol';
-    drawModel(r, mk, wp[0], wp[1] + 0.02 * sc, wp[2] - (isP ? 0.02 : 0.18) * sc, isP ? 0.04 : 0.02, yaw + Math.PI, 0, (isP ? 1.02 : (wd && wd.viewScale || 0.92)) * sc, { palette: weaponPaletteFor(wid), hands: false });
+    drawModel(r, mk, wp[0], wp[1] + 0.02 * sc, wp[2] - (isP ? 0.02 : 0.18) * sc, isP ? 0.04 : 0.02, yaw + Math.PI, 0, (isP ? 1.02 : (wd && wd.viewScale || 0.92)) * sc, {
+      palette: weaponPaletteById(wid, opts.wskin), hands: false,
+      stickers: Array.isArray(opts.stickers) ? opts.stickers : (opts.remote ? [] : weaponStickersFor(wid)), isPistol: isP
+    });
   }
   // Тень под ногами
   r.boxRot(x, 0.015 * sc, z, S(1.05), S(0.03), S(1.05), [0.06, 0.09, 0.13], 0, yaw, 0, 0);
 }
 
-/* ---------- 3D-нож из Blender: кухонный, бабочка (шарнирные рукояти), керамбит ---------- */
+/* ---------- 3D-нож из Blender: кухонный, бабочка (шарнирные рукояти), керамбит, M9 ---------- */
 function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
   const k = knife || KNIVES.kitchen_steel;
   const key = knifeModelKey(k);
   const pal = knifePalette(k);
   const sw = swing || 0, sc = scale || 1;
   if (k.type === 'butterfly') {
-    // В покое бабочка просто открыта в руке; вращение — только при ударе/осмотре.
+    // В покое бабочка открыта в руке; при осмотре/ударе рукояти складываются и нож делает оборот.
     const idle = spin ? Math.sin(spin * 1.3) * 0.035 : 0;
     const splay = 0.12 + idle + sw * 0.5;
     return drawModel(r, key, x, y, z, 0.32, yaw + Math.PI, 0, sc * 1.05, {
       palette: pal, hands: false, spinZ: sw * 2.6,
       parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }
     });
+  }
+  if (k.type === 'm9') {
+    const rx = 0.34 - sw * 1.2 + (spin ? Math.sin(spin * 1.4) * 0.12 : 0);
+    const mat = drawModel(r, key, x, y, z, rx, yaw + Math.PI, 0.2, sc * 1.3, { palette: pal, hands: false });
+    if (mat && r.boxMat) {
+      const dark = [0.10, 0.12, 0.15];
+      r.boxMat(mat, 0, 0.05, 0.02, 0.16, 0.045, 0.07, dark, 0.1);
+      r.boxMat(mat, 0, -0.03, -0.24, 0.11, 0.11, 0.06, [0.2, 0.23, 0.28], 0.1);
+    }
+    return mat;
   }
   const rx = (k.type === 'karambit' ? 0.18 : 0.32) - sw * 1.1;
   return drawModel(r, key, x, y, z, rx, yaw + Math.PI, 0.22, sc * 0.95, { palette: pal, hands: false });
@@ -362,6 +425,7 @@ const Game = (() => {
     recoil: 0, recoilYaw: 0, kick: 0, shake: 0, hitMarker: 0, hitKill: 0,
     bob: 0, damageFlash: 0, fireCd: 0, stepT: 0, muzzleFlash: 0, netAcc: 0, saveAcc: 0,
     interTimer: 0, lastT: 0, isPausedFromLock: false,
+    roomMode: 'ffa', teamWins: 0, teamLosses: 0, totalKills: 0, totalDeaths: 0, teamRoundActive: false, duelRecorded: false,
     vpCache: null, eyeCache: [0, 0, 0], W: 0, H: 0
   };
 
@@ -456,7 +520,10 @@ const Game = (() => {
       x, y: +p.y || 0, z, tx: x, ty: +p.y || 0, tz: z, yaw, tyaw: yaw, pitch: +p.pitch || 0,
       hp: p.hp == null ? 100 : +p.hp, alive: p.alive !== false,
       kills: +p.kills || 0, deaths: +p.deaths || 0, score: +p.score || 0,
-      crouch: !!p.crouch, hitFlash: 0, deadT: 0
+      crouch: !!p.crouch, hitFlash: 0, deadT: 0,
+      weapon: (p.weapon && (WEAPONS[p.weapon] || p.weapon === 'knife')) ? p.weapon : 'rifle',
+      knife: (p.knife && KNIVES[p.knife]) ? p.knife : 'kitchen_steel',
+      wskin: (p.wskin && WEAPON_SKINS[p.wskin]) ? p.wskin : 'factory'
     };
   }
 
@@ -486,8 +553,23 @@ const Game = (() => {
     };
   }
 
+  function botCountsFor(mode) {
+    if (mode === 'allies') return { enemies: 2, allies: 1 };
+    if (mode === 'tsarev') return { enemies: 5, allies: 3 };
+    if (mode === 'duel') return { enemies: 1, allies: 0 };
+    if (mode === 'bomb') return { enemies: 3, allies: 1 };
+    if (mode === 'online') {
+      const rm = state.roomMode;
+      if (rm === 'allies') return { enemies: 2, allies: 0 };
+      if (rm === 'tsarev') return { enemies: 5, allies: 3 };
+      return { enemies: 0, allies: 0 };
+    }
+    return { enemies: 3, allies: 1 };
+  }
   function spawnTeamBots(map, mode) {
     const p = state.player;
+    const counts = botCountsFor(mode);
+    if (!counts.enemies && !counts.allies) return [];
     const pts = botSpawnPoints(map);
     const far = pts.slice().sort((a, b) =>
       Math.hypot(b.x - p.pos.x, b.z - p.pos.z) - Math.hypot(a.x - p.pos.x, a.z - p.pos.z));
@@ -495,16 +577,18 @@ const Game = (() => {
       Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z));
     const bots = [];
     const foe = enemyTeam();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < counts.enemies; i++) {
       const sp = far[(i + 1) % far.length];
       let x = sp.x + rnd(-0.8, 0.8), z = sp.z + rnd(-0.8, 0.8);
       if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
       bots.push(makeBot(bots.length, foe, x, z, p.pos.x, p.pos.z, i));
     }
-    const sp = near[1] || near[0];
-    let x = sp.x, z = sp.z;
-    if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
-    bots.push(makeBot(bots.length, state.team, x, z, p.pos.x, p.pos.z, 3));
+    for (let i = 0; i < counts.allies; i++) {
+      const sp = near[(i + 1) % near.length] || near[0];
+      let x = sp.x + rnd(-0.6, 0.6), z = sp.z + rnd(-0.6, 0.6);
+      if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
+      bots.push(makeBot(bots.length, state.team, x, z, p.pos.x, p.pos.z, 3 + i));
+    }
     return bots;
   }
 
@@ -620,7 +704,9 @@ const Game = (() => {
     if (state.launching || (state.active && !state.over)) return;
     state.launching = true;
     opts = opts || {};
-    mode = mode === 'online' ? 'online' : (mode === 'bomb' ? 'bomb' : 'tdm');
+    const SOLO_MODES = ['bomb', 'allies', 'tsarev', 'duel'];
+    mode = mode === 'online' ? 'online' : (SOLO_MODES.includes(mode) ? mode : 'tdm');
+    if (mode === 'tsarev' && !MAPS[mapId]) mapId = 'sandstone';
     mapId = MAPS[mapId] ? mapId : 'core';
     Sound.resume(); Sound.ui();
     LobbyScene.stop();
@@ -669,9 +755,12 @@ const Game = (() => {
     clearTimeout(state.interTimer); clearTimeout(state.roundToastTimer);
     state.mapId = mapId;
     state.map = buildMap(mapId);
-    state.mode = opts.mode === 'online' ? 'online' : (opts.mode === 'bomb' ? 'bomb' : 'tdm');
+    const IMODES = ['bomb', 'allies', 'tsarev', 'duel'];
+    state.mode = opts.mode === 'online' ? 'online' : (IMODES.includes(opts.mode) ? opts.mode : 'tdm');
     state.gameMode = state.mode;
-    state.team = state.mode === 'online' ? 'ct' : (state.mode === 'bomb' ? 't' : (SAVE.side === 't' ? 't' : 'ct'));
+    state.roomMode = 'ffa';
+    state.team = state.mode === 'online' ? 'ct' : (state.mode === 'bomb' ? 't' : (state.mode === 'tdm' ? (SAVE.side === 't' ? 't' : 'ct') : 'ct'));
+    state.teamWins = 0; state.teamLosses = 0; state.totalKills = 0; state.totalDeaths = 0; state.teamRoundActive = false; state.duelRecorded = false;
     state.primaryId = null;
     state.secondaryId = teamDefaultPistol(state.team);
     state.grenades = { he: 0, flash: 0, smoke: 0, molotov: 0 };
@@ -762,9 +851,12 @@ const Game = (() => {
         if (ts.length) { ts[0].bomb = true; ts[0].plantT = 0; }
       }
     }
-    const sub = state.mode === 'bomb'
-      ? (state.team === 't' ? 'заложите бомбу на точке или устраните спецназ (E — закладка)' : 'защитите точку и разминируйте бомбу (E — разминирование)')
-      : 'уничтожьте противников · ' + WINS_NEEDED + ' побед';
+    let sub;
+    if (state.mode === 'bomb') sub = state.team === 't' ? 'заложите бомбу на точке или устраните спецназ (E — закладка)' : 'защитите точку и разминируйте бомбу (E — разминирование)';
+    else if (state.mode === 'allies') sub = 'Союзники 2×2 · калибровка · до ' + WINS_NEEDED + ' побед';
+    else if (state.mode === 'tsarev') sub = 'Царёвы 5×5 · калибровка · до ' + WINS_NEEDED + ' побед';
+    else if (state.mode === 'duel') sub = 'Дуэль 1×1 · калибровка · до ' + WINS_NEEDED + ' побед';
+    else sub = 'уничтожьте противников · ' + WINS_NEEDED + ' побед';
     showRoundToast('РАУНД ' + state.round, sub, 2200);
     Sound.roundStart();
     updateHudDom();
@@ -791,10 +883,28 @@ const Game = (() => {
     state.deaths = +you.deaths || 0;
     state.remotes.clear();
     (joined.players || []).forEach(sp => { if (sp && sp.id && sp.id !== Net.id) state.remotes.set(sp.id, makeRemote(sp)); });
+    const lobbyMode = (joined.lobby && joined.lobby.mode) || 'ffa';
+    state.roomMode = lobbyMode;
+    state.teamWins = 0; state.teamLosses = 0; state.totalKills = 0; state.totalDeaths = 0; state.duelRecorded = false;
+    state.round = 1; state.roundOver = false; state.teamRoundActive = false;
+    const teamRoom = lobbyMode === 'allies' || lobbyMode === 'tsarev';
+    if (teamRoom) {
+      state.team = 'ct';
+      if (state.player) { state.player.hp = state.player.maxHp; state.player.pos.y = 0; }
+      state.bots = spawnTeamBots(state.map, 'online');
+      state.teamRoundActive = true;
+      initPlayerLoadout(p);
+      state.kills = 0; state.deaths = 0; state.dead = false;
+    }
     if (joined.lobby) {
       const l = joined.lobby;
-      const title = l.mode === 'duel' ? 'ДУЭЛЬ 1×1' : 'ЛОББИ';
-      banner(title + (l.name ? ' · ' + l.name : ''), (l.mode === 'duel' ? 'до ' + state.target + ' убийств' : 'до ' + state.target + ' убийств · игроков ' + (state.remotes.size + 1) + '/' + (l.maxPlayers || 12)), '');
+      const title = l.mode === 'duel' ? 'ДУЭЛЬ 1×1' : (l.mode === 'allies' ? 'СОЮЗНИКИ 2×2' : (l.mode === 'tsarev' ? 'ЦАРЁВЫ 5×5' : 'ЛОББИ'));
+      let sub;
+      if (l.mode === 'duel') sub = 'калибровка 1×1 · до ' + state.target + ' убийств';
+      else if (l.mode === 'allies') sub = 'вы с другом против 2 ботов · до ' + WINS_NEEDED + ' побед';
+      else if (l.mode === 'tsarev') sub = '5×5 · Сэндстоун · до ' + WINS_NEEDED + ' побед';
+      else sub = 'до ' + state.target + ' убийств · игроков ' + (state.remotes.size + 1) + '/' + (l.maxPlayers || 12);
+      banner(title + (l.name ? ' · ' + l.name : ''), sub, '');
     } else {
       banner('ОНЛАЙН-БОЙ', 'свободная перестрелка · цель ' + state.target + ' убийств', '');
     }
@@ -917,9 +1027,11 @@ const Game = (() => {
   function sendNetInput() {
     if (state.mode !== 'online' || !state.player || Net.status !== 'online') return;
     const p = state.player, a = aimAngles();
+    const wskin = SAVE.adminUnlocked && SAVE.adminRainbow ? 'admin_rainbow' : ((SAVE.weaponSkins && SAVE.weaponSkins[state.weapon]) || 'factory');
     Net.send({
       t: 'input', x: +p.pos.x.toFixed(3), z: +p.pos.z.toFixed(3), y: +p.pos.y.toFixed(3),
-      yaw: +a.yaw.toFixed(4), pitch: +a.pitch.toFixed(4), crouch: !!p.crouch
+      yaw: +a.yaw.toFixed(4), pitch: +a.pitch.toFixed(4), crouch: !!p.crouch,
+      weapon: state.weapon, knife: SAVE.equippedKnife || 'kitchen_steel', wskin
     });
   }
 
@@ -973,6 +1085,9 @@ const Game = (() => {
           if (sp.name) rp.name = String(sp.name).slice(0, 16);
           if (sp.clan != null) rp.clan = String(sp.clan).slice(0, 5);
           if (sp.skin && SKINS[sp.skin]) rp.skin = sp.skin;
+          if (sp.weapon && (WEAPONS[sp.weapon] || sp.weapon === 'knife')) rp.weapon = sp.weapon;
+          if (sp.knife && KNIVES[sp.knife]) rp.knife = sp.knife;
+          if (sp.wskin && WEAPON_SKINS[sp.wskin]) rp.wskin = sp.wskin;
         }
         for (const id of Array.from(state.remotes.keys())) if (!seen.has(id)) state.remotes.delete(id);
         break;
@@ -1038,6 +1153,9 @@ const Game = (() => {
       }
       case 'respawn': {
         state.dead = false; state.deathBy = ''; state.respawnAt = 0;
+        if ((state.roomMode === 'allies' || state.roomMode === 'tsarev') && !state.teamRoundActive) {
+          p.hp = p.maxHp; sendNetInput(); break;
+        }
         p.pos.x = +m.x || p.pos.x; p.pos.z = +m.z || p.pos.z; p.pos.y = 0;
         if (Number.isFinite(+m.yaw)) p.yaw = +m.yaw;
         p.pitch = 0; p.vy = 0; p.hp = m.hp == null ? 100 : +m.hp;
@@ -1072,12 +1190,23 @@ const Game = (() => {
         state.lastRoundBonus = bonus; state.lastRoundReason = 'онлайн-раунд';
         state.roundLog.push({ round: state.round, bonus, kills: state.roundKills, earned: state.roundEarned, reason: 'онлайн-раунд' });
         feed('РАУНД ' + state.round + ': <b>+$' + bonus + '</b> за раунд · киллы +$' + Math.max(0, state.roundEarned - bonus), false);
-        banner('РАУНД ЗАВЕРШЁН', (m.winnerName || 'Победитель') + ' набирает ' + state.target + ' убийств · +$' + bonus, 'win');
+        let duelCalib = '';
+        if (state.roomMode === 'duel' && !state.duelRecorded) {
+          state.duelRecorded = true;
+          const won = m.winnerId === Net.id || (m.winnerName && m.winnerName === (SAVE.name || 'Игрок'));
+          const kd = state.deaths ? state.kills / state.deaths : (state.kills || 1);
+          const res = calibRecord('duel', won, kd);
+          if (res && res.awarded) { const rk = calibRankById(res.awarded); duelCalib = ' · КАЛИБРОВКА ЗАВЕРШЕНА · РАНГ: ' + (rk ? rk.name : res.awarded); }
+          else if (res) duelCalib = ' · КАЛИБРОВКА ДУЭЛИ: ' + res.w + ' побед / ' + res.l + ' поражений из ' + CALIB_GAMES;
+          if (typeof renderProfile === 'function') renderProfile();
+        }
+        banner('РАУНД ЗАВЕРШЁН', (m.winnerName || 'Победитель') + ' набирает ' + state.target + ' убийств · +$' + bonus + duelCalib, 'win');
+        if (duelCalib) toast((m.winnerId === Net.id ? 'Вы победили в дуэли' : 'Вы проиграли дуэль') + duelCalib, 4200, 'ok');
         Sound.roundWin();
         break;
       }
       case 'round_start': {
-        state.roundOver = false; state.dead = false; state.deathBy = ''; state.respawnAt = 0;
+        state.roundOver = false; state.dead = false; state.deathBy = ''; state.respawnAt = 0; state.duelRecorded = false;
         state.kills = 0; state.deaths = 0;
         state.round = (state.round || 1) + 1; state.roundKills = 0; state.roundEarned = 0;
         state.target = +m.target || state.target;
@@ -1156,11 +1285,17 @@ const Game = (() => {
     const w = WEAPONS.knife;
     state.fireCd = w.fireCd; state.kick = 0.8; state.knifeSwing = 0.32; state.muzzleFlash = 0;
     Sound.step();
-    if (state.mode === 'online') return;
     const a = aimAngles();
     const cosP = Math.cos(a.pitch);
     const dir = [Math.sin(a.yaw) * cosP, Math.sin(a.pitch), -Math.cos(a.yaw) * cosP];
     const eye = [p.pos.x, p.pos.y + p.eye, p.pos.z];
+    if (state.mode === 'online') {
+      if (Net.status === 'online') {
+        sendNetInput();
+        Net.send({ t: 'shoot', dir: [+dir[0].toFixed(5), +dir[1].toFixed(5), +dir[2].toFixed(5)], weapon: 'knife' });
+      }
+      return;
+    }
     let best = null, bestD = 1e9, headHit = false;
     for (const b of state.bots) {
       if (!b.alive || b.team === state.team) continue;
@@ -1346,7 +1481,11 @@ const Game = (() => {
   }
 
   function checkRoundEnd() {
-    if (state.mode === 'online' || state.phase !== 'fight' || state.over) return;
+    if (state.mode === 'online') {
+      if (state.roomMode === 'allies' || state.roomMode === 'tsarev') checkOnlineTeamRoundEnd();
+      return;
+    }
+    if (state.phase !== 'fight' || state.over) return;
     const tAlive = teamAliveCount('t');
     const ctAlive = teamAliveCount('ct');
     const bomb = state.bomb;
@@ -1397,6 +1536,75 @@ const Game = (() => {
     }, 3000);
   }
 
+  function checkOnlineTeamRoundEnd() {
+    if (state.roomMode !== 'allies' && state.roomMode !== 'tsarev') return;
+    if (!state.teamRoundActive || state.over) return;
+    const enemiesLeft = state.bots.filter(b => b.alive && b.team === 't').length;
+    const allyBotsLeft = state.bots.filter(b => b.alive && b.team === 'ct').length;
+    if (enemiesLeft === 0) { onlineTeamRoundEnd(true); return; }
+    if (state.dead && allyBotsLeft === 0) { onlineTeamRoundEnd(false); return; }
+  }
+  function onlineTeamRoundEnd(won) {
+    if (!state.teamRoundActive || state.over) return;
+    state.teamRoundActive = false;
+    state.totalKills = (state.totalKills || 0) + (state.kills || 0);
+    state.totalDeaths = (state.totalDeaths || 0) + (state.deaths || 0);
+    if (won) state.teamWins = (state.teamWins || 0) + 1; else state.teamLosses = (state.teamLosses || 0) + 1;
+    state.mouseDown = false; state.ads = false; state.adsTouch = false;
+    showRoundToast(won ? 'РАУНД ВЫИГРАН' : 'РАУНД ПРОИГРАН', 'СЧЁТ МАТЧА ' + state.teamWins + ' : ' + state.teamLosses + ' · до ' + WINS_NEEDED + ' побед', 2200);
+    if (won) Sound.roundWin(); else Sound.lose();
+    if (state.teamWins >= WINS_NEEDED || state.teamLosses >= WINS_NEEDED) { finishOnlineTeamMatch(); return; }
+    clearTimeout(state.interTimer);
+    state.interTimer = setTimeout(() => {
+      if (!state.active || state.over || state.mode !== 'online') return;
+      if (state.roomMode !== 'allies' && state.roomMode !== 'tsarev') return;
+      resetOnlineTeamRound();
+    }, 2800);
+  }
+  function resetOnlineTeamRound() {
+    const p = state.player, map = state.map; if (!p || !map) return;
+    const sp = map.spawns[Math.floor(Math.random() * map.spawns.length)] || map.spawns[0] || { x: 0, z: 0, yaw: 0 };
+    p.pos.x = sp.x; p.pos.z = sp.z; p.pos.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.yaw = sp.yaw || 0; p.pitch = 0; p.hp = p.maxHp;
+    state.dead = false; state.deathBy = ''; state.respawnAt = 0; state.inspectT = 0; state.kills = 0; state.deaths = 0;
+    state.round = (state.round || 1) + 1;
+    state.bots = spawnTeamBots(map, 'online');
+    state.teamRoundActive = true;
+    initPlayerLoadout(p);
+    showRoundToast('РАУНД ' + state.round, 'СЧЁТ ' + state.teamWins + ' : ' + state.teamLosses, 1800);
+    Sound.roundStart();
+    sendNetInput();
+  }
+  function finishOnlineTeamMatch() {
+    if (state.over) return;
+    const won = (state.teamWins || 0) > (state.teamLosses || 0);
+    const mode = state.roomMode === 'allies' ? 'allies' : 'tsarev';
+    const kd = state.totalDeaths ? state.totalKills / state.totalDeaths : (state.totalKills || 1);
+    const res = calibRecord(mode, won, kd);
+    state.over = true; state.phase = 'over'; state.matchEnded = true;
+    state.wantUnlock = true;
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.buyOpen = false;
+    const bm = $('#buyMenu'); if (bm) bm.classList.add('hidden');
+    try { if (document.pointerLockElement === worldCv) document.exitPointerLock(); } catch (e) {}
+    state.pointerLocked = false;
+    if (Net.status === 'online') Net.leave();
+    saveNow();
+    if (typeof renderProfile === 'function') renderProfile();
+    if (won) Sound.roundWin(); else Sound.lose();
+    const mt = $('#matchToast'); if (mt) mt.classList.remove('hidden');
+    const mtitle = $('#matchTitle');
+    if (mtitle) mtitle.textContent = won ? 'ПОБЕДА СОЮЗНИКОВ' : 'ПОРАЖЕНИЕ';
+    const mtext = $('#matchText');
+    let calibTxt = '';
+    if (res && res.awarded) { const rk = calibRankById(res.awarded); calibTxt = ' · КАЛИБРОВКА ЗАВЕРШЕНА · РАНГ: ' + (rk ? rk.name : res.awarded); }
+    else if (res) calibTxt = ' · КАЛИБРОВКА ' + CALIB_MODE_NAMES[mode] + ': ' + res.w + ' побед / ' + res.l + ' поражений из ' + CALIB_GAMES;
+    if (mtext) mtext.textContent = 'СЧЁТ ' + (state.teamWins || 0) + ' : ' + (state.teamLosses || 0) + ' · УБИТО: ' + (state.totalKills || 0) + calibTxt;
+    $('#deathOverlay').classList.add('hidden');
+    $('#lockHint').classList.add('hidden');
+    $('#touchUI').classList.add('hidden');
+    $('#crosshair').classList.add('hidden');
+    updateLockUi();
+  }
+
   function finishMatch() {
     if (state.mode === 'online' || state.over) return;
     clearTimeout(state.interTimer); clearTimeout(state.roundToastTimer); hideRoundToast();
@@ -1417,6 +1625,13 @@ const Game = (() => {
     SAVE.kills += state.kills; SAVE.shots += state.shots; SAVE.hits += state.hits;
     SAVE.wins += state.scoreCT;
     SAVE.bestRound = Math.max(SAVE.bestRound || 0, state.round);
+    let calibTxt = '';
+    if (CALIB_MODES.includes(state.mode)) {
+      const kd = state.deaths ? state.kills / state.deaths : (state.kills || 1);
+      const res = calibRecord(state.mode, won, kd);
+      if (res && res.awarded) { const rk = calibRankById(res.awarded); calibTxt = ' · КАЛИБРОВКА ЗАВЕРШЕНА · РАНГ: ' + (rk ? rk.name : res.awarded); }
+      else if (res) calibTxt = ' · КАЛИБРОВКА ' + CALIB_MODE_NAMES[state.mode] + ': ' + res.w + ' побед / ' + res.l + ' поражений из ' + CALIB_GAMES;
+    }
     saveNow();
     if (typeof renderProfile === 'function') renderProfile();
     if (typeof renderMaps === 'function') renderMaps();
@@ -1424,10 +1639,10 @@ const Game = (() => {
     if (won) Sound.roundWin(); else Sound.lose();
     const mt = $('#matchToast'); if (mt) mt.classList.remove('hidden');
     const mtitle = $('#matchTitle');
-    if (mtitle) mtitle.textContent = ctWon ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА ТЕРРОРИСТОВ';
+    if (mtitle) mtitle.textContent = state.mode === 'duel' ? (won ? 'ДУЭЛЬ ВЫИГРАНА' : 'ДУЭЛЬ ПРОИГРАНА') : (ctWon ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА ТЕРРОРИСТОВ');
     const mtext = $('#matchText');
     if (mtext) {
-      mtext.textContent = 'СЧЁТ ' + state.scoreCT + ' : ' + state.scoreT + ' · УБИТО: ' + state.kills + ' · ТОЧНОСТЬ: ' + acc + '% · +' + coins + ' ◆ серебра · +' + gainedXp + ' XP';
+      mtext.textContent = 'СЧЁТ ' + state.scoreCT + ' : ' + state.scoreT + ' · УБИТО: ' + state.kills + ' · ТОЧНОСТЬ: ' + acc + '% · +' + coins + ' ◆ серебра · +' + gainedXp + ' XP' + calibTxt;
     }
     $('#deathOverlay').classList.add('hidden');
     $('#lockHint').classList.add('hidden');
@@ -1624,7 +1839,13 @@ const Game = (() => {
       }
     } else if (Net.status === 'online') {
       state.netAcc += dt;
-      if (state.netAcc >= 0.05) { state.netAcc = 0; if (!state.dead) sendNetInput(); }
+      if (state.netAcc >= 0.05) { state.netAcc = 0; if (!state.dead || state.roomMode === 'allies' || state.roomMode === 'tsarev') sendNetInput(); }
+      if (state.roomMode === 'allies' || state.roomMode === 'tsarev') {
+        if (state.teamRoundActive && !state.over) {
+          updateBots(dt);
+          checkOnlineTeamRoundEnd();
+        }
+      }
     }
     updateHudDom();
   }
@@ -1969,14 +2190,34 @@ const Game = (() => {
     const acc = state.shots ? Math.round(state.hits / state.shots * 100) : 0;
 
     if (online) {
-      $('#roundLabel').textContent = 'ЦЕЛЬ';
-      $('#roundNum').textContent = state.target;
-      $('#enemyLabel').textContent = 'В СЕТИ';
-      const aliveN = Array.from(state.remotes.values()).filter(r => r.alive).length + (state.dead ? 0 : 1);
-      $('#enemiesLeft').textContent = aliveN + '/' + (state.remotes.size + 1);
-      $('#timerBox').textContent = fmtTime(state.onlineTime);
-      $('#timerBox').classList.remove('low');
-      $('#scoreStrip').textContent = 'УБИТО: ' + state.kills + ' · СМЕРТЕЙ: ' + state.deaths + ' · ТОЧНОСТЬ: ' + acc + '%';
+      const teamRoom = state.roomMode === 'allies' || state.roomMode === 'tsarev';
+      if (teamRoom) {
+        $('#roundLabel').textContent = 'РАУНД';
+        $('#roundNum').textContent = state.round || 1;
+        $('#enemyLabel').textContent = 'ВРАГИ';
+        $('#enemiesLeft').textContent = state.bots.filter(b => b.alive && b.team === 't').length;
+        $('#timerBox').textContent = (state.teamWins || 0) + ' : ' + (state.teamLosses || 0);
+        $('#timerBox').classList.remove('low');
+        $('#scoreStrip').textContent = CALIB_MODES_SHORT[state.roomMode] + ' · СЧЁТ МАТЧА ' + (state.teamWins || 0) + ' : ' + (state.teamLosses || 0) + ' · УБИТО: ' + ((state.totalKills || 0) + state.kills) + ' · ТОЧНОСТЬ: ' + acc + '%';
+      } else if (state.roomMode === 'duel') {
+        $('#roundLabel').textContent = 'ДУЭЛЬ';
+        $('#roundNum').textContent = state.target;
+        $('#enemyLabel').textContent = 'В СЕТИ';
+        const aliveN = Array.from(state.remotes.values()).filter(r => r.alive).length + (state.dead ? 0 : 1);
+        $('#enemiesLeft').textContent = aliveN + '/' + (state.remotes.size + 1);
+        $('#timerBox').textContent = fmtTime(state.onlineTime);
+        $('#timerBox').classList.remove('low');
+        $('#scoreStrip').textContent = 'ДУЭЛЬ 1×1 · КАЛИБРОВКА · УБИТО: ' + state.kills + ' · СМЕРТЕЙ: ' + state.deaths;
+      } else {
+        $('#roundLabel').textContent = 'ЦЕЛЬ';
+        $('#roundNum').textContent = state.target;
+        $('#enemyLabel').textContent = 'В СЕТИ';
+        const aliveN = Array.from(state.remotes.values()).filter(r => r.alive).length + (state.dead ? 0 : 1);
+        $('#enemiesLeft').textContent = aliveN + '/' + (state.remotes.size + 1);
+        $('#timerBox').textContent = fmtTime(state.onlineTime);
+        $('#timerBox').classList.remove('low');
+        $('#scoreStrip').textContent = 'УБИТО: ' + state.kills + ' · СМЕРТЕЙ: ' + state.deaths + ' · ТОЧНОСТЬ: ' + acc + '%';
+      }
     } else {
       $('#roundLabel').textContent = 'РАУНД';
       $('#roundNum').textContent = state.round;
@@ -2128,7 +2369,7 @@ const Game = (() => {
 
   /* ---------- 3D-оружие и руки от первого лица (модели из Blender) ---------- */
   function drawViewModel(fov) {
-    const p = state.player; if (!p || !renderer.ok || state.mode === 'online' || state.dead) return;
+    const p = state.player; if (!p || !renderer.ok || state.dead) return;
     if (!renderer.beginView(Math.max(45, (fov || 88) - 8 * state.adsT))) return;
     const R = renderer;
     const ads = state.adsT;
@@ -2139,11 +2380,11 @@ const Game = (() => {
     const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
     const dip = reloadK > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 0.24 : 0;
     const kick = state.kick;
-    const insp = state.inspectT > 0 ? 1 - state.inspectT / state.inspectTotal : 0;
-    const insP = Math.sin(clamp(insp, 0, 1) * Math.PI);
-    const sk = SKINS[SAVE.equipped] || SKINS.ash;
-    const pal = skinPalette(sk);
+    const insp = state.inspectT > 0 ? clamp(1 - state.inspectT / state.inspectTotal, 0, 1) : 0;
+    const insP = Math.sin(insp * Math.PI);
     const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const gp = gloveDrawParams();
+    const handOpts = { glove: gp.glove, mirrorHands: true };
     if (w.knife) {
       const k = KNIVES[SAVE.equippedKnife] || KNIVES.kitchen_steel;
       const kp = knifePalette(k);
@@ -2152,22 +2393,77 @@ const Game = (() => {
       const drop = dip + Math.abs(bobY) * 0.3;
       const key = knifeModelKey(k);
       if (k.type === 'butterfly') {
-        // Никакого бесконечного вращения: в покое бабочка красиво открыта в руке,
-        // на V — плавный переворот с раскрытием/складыванием рукоятей, на ЛКМ — короткий замах.
-        const insEase = insp > 0 ? insp * insp * (3 - 2 * insp) : 0;
-        const spinAngle = sw * 2.8 + insEase * Math.PI * 2;
-        const splay = 0.10 + sw * 0.48 + Math.sin(insEase * Math.PI * 2) * 0.36;
-        drawModel(R, key, 0.255 + bobX - sw * 0.08 - insP * 0.035, -0.135 + bobY - dip * 0.7 + sw * 0.04 + insP * 0.09, -0.44 - sw * 0.07 + insP * 0.03,
-          lerp(0.12, 0.2, insP) + sw * 0.25, 0.08 + insEase * 0.22, -0.22 + insP * 0.42, 1.02 + insP * 0.04,
-          { palette: kp, hands: true, spinZ: spinAngle, parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] } });
+        // Анимация бабочки в духе CS:GO (3 фазы): складывание рукоятей → оборот вокруг шарнира → ловля и раскрытие.
+        // В покое нож просто открыт в правой руке; ЛКМ — быстрый замах-переворот.
+        let px = 0.255 + bobX - sw * 0.10;
+        let py = -0.135 + bobY - dip * 0.7 + sw * 0.05;
+        let pz = -0.44 - sw * 0.08;
+        let rx = 0.12 + sw * 0.28, ry = 0.08, rz = -0.22 + sw * 0.2;
+        let splay = 0.13 + sw * 0.42;
+        let spinZ = sw * 3.0, spinX = 0, spinY = 0, scaleK = 1.02;
+        if (insp > 0) {
+          const u = insp;
+          const fold = u < 0.20 ? u / 0.20 : 1;                    // рукояти складываются
+          const openAgain = u > 0.80 ? (u - 0.80) / 0.20 : 0;     // рукояти раскрываются
+          const spinT = u < 0.20 ? 0 : (u < 0.82 ? (u - 0.20) / 0.62 : 1);
+          const spinAng = spinT * Math.PI * 4;                    // два полных оборота вокруг пальца
+          const arc = Math.sin(spinT * Math.PI);
+          splay = 0.13 * Math.max(0, 1 - Math.sin(Math.min(1, fold) * Math.PI)) + 0.02 + openAgain * 0.11;
+          spinZ = spinAng * 1.0;
+          spinX = Math.sin(spinT * Math.PI * 2) * 0.20;
+          spinY = Math.sin(spinT * Math.PI) * 0.35;
+          px += -0.03 * arc;
+          py += 0.13 * arc - 0.03 * Math.sin(u * Math.PI);
+          pz += 0.03 * arc;
+          rx += 0.25 * Math.sin(u * Math.PI);
+          ry += 0.25 * Math.sin(u * Math.PI * 2);
+          rz += 0.28 * arc;
+        }
+        drawModel(R, key, px, py, pz, rx, ry, rz, scaleK, {
+          palette: kp, hands: true, spinZ, spinX, spinY,
+          parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }, isPistol: false, ...handOpts
+        });
         return;
       }
-      const isKar = k.type === 'karambit';
-      const rx = (isKar ? 0.52 : 0.92) - sw * (isKar ? 1.15 : 1.35) + bobY * 0.8 + insP * 0.25;
-      const ry = (isKar ? 0.16 : 0.24) - sw * 0.18 + insP * 0.55;
-      const rz = (isKar ? -0.32 : -0.46) + sw * 0.85;
-      drawModel(R, key, 0.255 + bobX - sw * 0.17 - insP * 0.04, (isKar ? -0.185 : -0.195) + bobY - drop + sw * 0.055 + insP * 0.08, -0.43 - sw * 0.09,
-        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0 });
+      if (k.type === 'm9') {
+        // M9: тяжёлый штык-нож — при осмотре разворот клинка, удар широкий рубящий сверху-справа.
+        const p2 = insP;
+        const px = 0.245 + bobX - sw * 0.24 - p2 * 0.04;
+        const py = -0.20 + bobY - drop + sw * 0.09 + p2 * 0.10;
+        const pz = -0.44 - sw * 0.13 + p2 * 0.03;
+        const rx = 0.82 - sw * 1.55 + p2 * 0.55 + Math.sin(insp * Math.PI * 2) * 0.18;
+        const ry = 0.26 - sw * 0.32 + (insp > 0 ? insp * Math.PI * 2 : 0);
+        const rz = -0.42 + sw * 0.95 - p2 * 0.22;
+        const mat = drawModel(R, key, px, py, pz, rx, ry, rz, 1.44, { palette: kp, hands: true, isPistol: false, ...handOpts });
+        if (mat && R.boxMat) {
+          const dark = [0.11, 0.13, 0.16];
+          R.boxMat(mat, 0.0, 0.05, 0.035, 0.17, 0.05, 0.075, dark, 0.12);       // гарда
+          R.boxMat(mat, 0.0, -0.035, -0.26, 0.12, 0.12, 0.065, [0.22, 0.25, 0.30], 0.12); // навершие
+          R.boxMat(mat, 0.0, 0.09, 0.03, 0.06, 0.035, 0.035, [0.30, 0.33, 0.38], 0.1);
+        }
+        return;
+      }
+      if (k.type === 'karambit') {
+        // Керамбит как в Standoff: изогнутый клинок, кольцо на рукояти, вращение на пальце при осмотре.
+        const spinT = insp > 0 ? insp : 0;
+        const spinX = spinT * Math.PI * 2;
+        const px = 0.255 + bobX - sw * 0.16 - insP * 0.03;
+        const py = -0.185 + bobY - drop + sw * 0.055 + insP * 0.08;
+        const pz = -0.43 - sw * 0.09;
+        const rx = 0.52 - sw * 1.15 + bobY * 0.8 + insP * 0.25;
+        const ry = 0.16 - sw * 0.18 + insP * 0.55;
+        const rz = -0.32 + sw * 0.85 - insP * 0.3;
+        const mat = drawModel(R, key, px, py, pz, rx, ry, rz, 1.04, { palette: kp, hands: true, spinX, isPistol: false, ...handOpts });
+        if (mat && R.boxMat) {
+          R.boxMat(mat, 0.0, -0.055, 0.09, 0.075, 0.02, 0.075, kp[0], 0.15);   // акцент кольца
+        }
+        return;
+      }
+      const rx = 0.92 - sw * 1.35 + bobY * 0.8 + insP * 0.25;
+      const ry = 0.24 - sw * 0.18 + insP * 0.55;
+      const rz = -0.46 + sw * 0.85;
+      drawModel(R, key, 0.255 + bobX - sw * 0.17 - insP * 0.04, -0.195 + bobY - drop + sw * 0.055 + insP * 0.08, -0.43 - sw * 0.09,
+        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, ...handOpts });
       return;
     }
     const isPistol = w.cat === 'pistol';
@@ -2185,7 +2481,10 @@ const Game = (() => {
     const rx = lerp((isPistol ? 0.02 : 0.015) - kick * 0.035 + dip * 0.55, 0.02, blend) - insP * 0.22;
     const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend) + insP * 0.75;
     const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend) - insP * 0.45;
-    drawModel(R, key, px, py, pz, rx, ry, rz, sc, { palette: weaponPaletteFor(state.weapon), hands: true, extraHandsKey: hs });
+    drawModel(R, key, px, py, pz, rx, ry, rz, sc, {
+      palette: weaponPaletteFor(state.weapon), hands: true, extraHandsKey: hs,
+      stickers: weaponStickersFor(state.weapon), isPistol, ...handOpts
+    });
     if (state.muzzleFlash > 0 && ads < 0.55) {
       const my = py + (isPistol ? 0.055 : 0.032) * sc;
       const mz = pz - (isPistol ? 0.145 : (w.cat === 'sniper' ? 0.85 : (w.cat === 'heavy' ? 0.72 : 0.58))) * sc;
@@ -2196,9 +2495,12 @@ const Game = (() => {
 
   function drawCharacter(r, c, skinId, flash, isRemote) {
     const wid = c.weapon || (state.mode === 'bomb' ? 'pistol' : 'rifle');
+    const knifeId = isRemote ? c.knife : SAVE.equippedKnife;
     drawHero3D(r, c.x, c.y || 0, c.z, c.yaw || 0, {
       skin: skinId, team: c.team, flash: flash, crouch: !!c.crouch, weapon: wid,
-      knife: SAVE.equippedKnife, scale: 1, walk: c.walk || 0
+      knife: knifeId || 'kitchen_steel', wskin: isRemote ? c.wskin : null, remote: isRemote,
+      stickers: isRemote ? [] : weaponStickersFor(wid), scale: 1, walk: c.walk || 0,
+      glove: gloveDrawParams().glove, mirrorHands: false
     });
   }
 
@@ -3011,6 +3313,7 @@ const Game = (() => {
     if (btnRematch) btnRematch.addEventListener('click', () => {
       if (state.launching) return;
       hideMatchToast();
+      if (state.mode === 'online') { quit(); return; }
       play(state.gameMode || 'tdm', state.mapId);
     });
     const btnMatchLobby = $('#btnMatchLobby');

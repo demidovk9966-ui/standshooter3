@@ -127,9 +127,12 @@ const KNIVES = {
   butterfly_blue: { id: 'butterfly_blue', name: 'Бабочка «Сапфир»', type: 'butterfly', priceGold: 250, desc: 'Нож-бабочка: крутится на руке в бою и в лобби', c1: '#1a4b8a', c2: '#38d0ff', grip: '#162238' },
   butterfly_gold: { id: 'butterfly_gold', name: 'Бабочка «Аврора»', type: 'butterfly', priceGold: 350, desc: 'Золотая бабочка с зимней неоновой отделкой', c1: '#8a5f10', c2: '#ffd15a', grip: '#2a1b0d' },
   karambit_ember: { id: 'karambit_ember', name: 'Керамбит «Уголёк»', type: 'karambit', priceGold: 300, desc: 'Изогнутый керамбит с кольцом на рукояти', c1: '#7a1d18', c2: '#ff6a3d', grip: '#20151a' },
-  karambit_frost: { id: 'karambit_frost', name: 'Керамбит «Мороз»', type: 'karambit', priceGold: 420, desc: 'Зимний керамбит из ледяной стали', c1: '#285078', c2: '#bdefff', grip: '#142338' }
+  karambit_frost: { id: 'karambit_frost', name: 'Керамбит «Мороз»', type: 'karambit', priceGold: 420, desc: 'Зимний керамбит из ледяной стали', c1: '#285078', c2: '#bdefff', grip: '#142338' },
+  karambit_gold: { id: 'karambit_gold', name: 'Керамбит «Золото»', type: 'karambit', priceGold: 520, desc: 'Позолоченный керамбит с чёрной рукоятью', c1: '#8f620f', c2: '#ffd45a', grip: '#1c1710' },
+  m9_steel: { id: 'm9_steel', name: 'M9 «Байонет»', type: 'm9', priceGold: 480, desc: 'Тяжёлый штык-нож M9 с широким клинком', c1: '#4c5868', c2: '#c7d3e2', grip: '#1b1f27' },
+  m9_tiger: { id: 'm9_tiger', name: 'M9 «Тигр»', type: 'm9', priceGold: 650, desc: 'M9 с огненным тигриным окрасом клинка', c1: '#8a4a0c', c2: '#ffb52e', grip: '#24170c' }
 };
-const KNIFE_ORDER = ['kitchen_steel', 'kitchen_damascus', 'butterfly_blue', 'butterfly_gold', 'karambit_ember', 'karambit_frost'];
+const KNIFE_ORDER = ['kitchen_steel', 'kitchen_damascus', 'butterfly_blue', 'butterfly_gold', 'karambit_ember', 'karambit_frost', 'karambit_gold', 'm9_steel', 'm9_tiger'];
 const WEAPON_SKINS = {
   factory: { id: 'factory', name: 'Заводской', price: 0, desc: 'Стандартное тёмное оружие', c1: '#2f3b4d', c2: '#9fb2c8', c3: '#eef4fb', c4: '#141a22' },
   sakura: { id: 'sakura', name: 'Сакура', price: 350, desc: 'Розовое цветение на стали', c1: '#ff6fa5', c2: '#ffd2e4', c3: '#fff5fa', c4: '#5a223d' },
@@ -140,6 +143,97 @@ const WEAPON_SKINS = {
   admin_rainbow: { id: 'admin_rainbow', name: 'Админ · Радужный перелив', price: 0, admin: true, desc: 'Переливающийся всеми цветами админ-скин', c1: '#ff3b6b', c2: '#5ae8ff', c3: '#ffe36b', c4: '#2a0e3d' }
 };
 const WEAPON_SKIN_ORDER = ['factory', 'sakura', 'neon', 'crimson', 'frost', 'gold'];
+/* ---------- стикеры на оружие ---------- */
+const STICKER_SOURCE = [
+  ['cherep', 'Череп', '☠', 180, '#1c222b', '#f3f7fc'], ['ogon', 'Огонь', '🔥', 200, '#ff5a1f', '#ffd15a'],
+  ['serdce', 'Сердце', '❤', 160, '#ff2d55', '#ffd6e2'], ['zvezda', 'Звезда', '★', 150, '#ffc83d', '#3a2a06'],
+  ['korona', 'Корона', '♛', 320, '#ffcf4a', '#3a2408'], ['molniya', 'Молния', '⚡', 190, '#ffe14a', '#1a2233'],
+  ['sakura', 'Сакура', '❀', 220, '#ff7fb0', '#fff0f7'], ['zmeya', 'Змея', '☯', 240, '#2fbf71', '#0e1f16'],
+  ['bomba', 'Бомба', '💣', 260, '#20262f', '#ff7a1a'], ['cherepok', 'Весёлый череп', '☻', 170, '#f2f5fa', '#1c222b'],
+  ['drago', 'Дракон', '🐉', 380, '#3ddc84', '#0f2c1c'], ['volk', 'Волк', '🐺', 300, '#7b8798', '#12161d'],
+  ['lev', 'Лев', '🦁', 340, '#f0a020', '#2a1a06'], ['akula', 'Акула', '🦈', 310, '#38a8ff', '#0c2238'],
+  ['skull_fire', 'Пылающий череп', '☠', 360, '#ff4d2d', '#1c0d08'], ['kokos', 'Пальма', '🌴', 150, '#3ddc84', '#123a22'],
+  ['crown_black', 'Чёрная корона', '♛', 330, '#e8edf5', '#10141b'], ['inferno', 'Инферно', '✹', 290, '#ff3b1f', '#2a0904'],
+  ['neon_smile', 'Неоновый смайл', '☺', 210, '#37e3ff', '#0a1a24'], ['kiber', 'Кибер', '⬢', 230, '#a56bff', '#180f2a'],
+  ['serdce_zima', 'Ледяное сердце', '❄', 200, '#8fd8ff', '#0f2a44'], ['zima', 'Снежинка', '❄', 130, '#eaf6ff', '#2a5f87'],
+  ['ded', 'Дед Мороз', '🎅', 420, '#d62828', '#fff4e6'], ['elka', 'Ёлка', '🎄', 140, '#1f8a4c', '#fff2b8'],
+  ['podarok', 'Подарок', '🎁', 180, '#e63946', '#ffe08a'], ['shapka', 'Колпак', '🎩', 170, '#23272f', '#ffd35a'],
+  ['bant', 'Бант', '🎀', 160, '#ff6fa5', '#fff0f6'], ['medved', 'Медведь', '🐻', 190, '#8a5a2b', '#ffe2b8'],
+  ['kote', 'Кот', '🐱', 210, '#f7b955', '#241505'], ['lis', 'Лиса', '🦊', 250, '#ff8a3d', '#2a1408'],
+  ['pingvin', 'Пингвин', '🐧', 230, '#1e2633', '#f3f7fc'], ['dragon_fire', 'Огненный змей', '🐲', 390, '#ff7a1a', '#2a0c04'],
+  ['tigr', 'Тигр', '🐯', 350, '#ffa62b', '#1c1206'], ['pantera', 'Пантера', '🐆', 320, '#7b5bd6', '#110b20'],
+  ['grom', 'Гром', '✺', 240, '#5ae8ff', '#0b1c2a'], ['korona_zoloto', 'Золотая корона', '♚', 400, '#ffd45a', '#2a1a04'],
+  ['flag', 'Флаг S3', '⚑', 200, '#ff7a1a', '#1b1f27'], ['sniper', 'Снайпер', '◎', 260, '#ff5b67', '#1a0d10'],
+  ['shield', 'Щит', '⛨', 220, '#38d0ff', '#0d2233'], ['hell', 'Ад', '♨', 270, '#ff3b6b', '#21060f'],
+  ['viking', 'Викинг', '⚔', 280, '#9fb2c8', '#1b1f27'], ['medal', 'Медаль', '🏅', 300, '#ffc548', '#3a2a06']
+];
+const STICKERS = {};
+STICKER_SOURCE.forEach((r, i) => {
+  STICKERS[r[0]] = { id: r[0], name: r[1], glyph: r[2], price: r[3], c1: r[4], c2: r[5], rarity: r[3] >= 380 ? 'legend' : (r[3] >= 280 ? 'epic' : (r[3] >= 200 ? 'rare' : 'base')), slot: i };
+});
+const STICKER_ORDER = STICKER_SOURCE.map(r => r[0]);
+const MAX_STICKERS_PER_WEAPON = 4;
+const GLOVES = {
+  gloves_default: { id: 'gloves_default', name: 'Тактические перчатки', price: 0, defaultOwned: true, c1: '#1c222c', c2: '#313b4a', desc: 'Чёрные тактические перчатки — есть сразу' },
+  gloves_tan: { id: 'gloves_tan', name: 'Песочные перчатки', price: 450, c1: '#8c6b3f', c2: '#c49a63', desc: 'Пустынная тактика для Сэндстоуна' },
+  gloves_crimson: { id: 'gloves_crimson', name: '«Багровые» перчатки', price: 650, c1: '#5a1118', c2: '#c22b3a', desc: 'Красная кожа и стальные вставки' },
+  gloves_winter: { id: 'gloves_winter', name: 'Зимние перчатки', price: 600, c1: '#274b6e', c2: '#9fd8ff', desc: 'Утеплённые зимние перчатки' },
+  gloves_gold: { id: 'gloves_gold', name: 'Золотые перчатки', price: 1100, c1: '#7a5510', c2: '#ffd45a', desc: 'Премиальные золотые перчатки' }
+};
+const GLOVE_ORDER = ['gloves_default', 'gloves_tan', 'gloves_crimson', 'gloves_winter', 'gloves_gold'];
+/* ---------- калибровка и соревновательные ранги ---------- */
+const CALIB_GAMES = 10;
+const CALIB_MODES = ['duel', 'allies', 'tsarev'];
+const CALIB_MODE_NAMES = { duel: 'Дуэль 1×1', allies: 'Союзники 2×2', tsarev: 'Царёвы 5×5' };
+const CALIB_MODES_SHORT = { duel: 'ДУЭЛЬ', allies: 'СОЮЗНИКИ', tsarev: 'ЦАРЁВЫ' };
+const CALIB_RANKS = [
+  { id: 'silver_1', name: 'Сильвер 1', color: '#8d97a6' }, { id: 'silver_2', name: 'Сильвер 2', color: '#9aa4b2' },
+  { id: 'silver_3', name: 'Сильвер 3', color: '#a8b2c0' }, { id: 'silver_4', name: 'Сильвер 4', color: '#b6c0ce' },
+  { id: 'gold_1', name: 'Голд 1', color: '#b99a56' }, { id: 'gold_2', name: 'Голд 2', color: '#c7a85e' },
+  { id: 'gold_3', name: 'Голд 3', color: '#d5b767' }, { id: 'gold_4', name: 'Голд 4', color: '#e3c670' },
+  { id: 'phoenix', name: 'Феникс', color: '#ff8a3c' }, { id: 'ranger', name: 'Рейнджер', color: '#4fd1c5' },
+  { id: 'champion', name: 'Чемпион', color: '#38b6ff' }, { id: 'master', name: 'Мастер', color: '#a56bff' },
+  { id: 'elite', name: 'Элита', color: '#ff5b67' }, { id: 'legend', name: 'Легенда', color: '#ffd15a' }
+];
+function calibRankById(id) { return CALIB_RANKS.find(r => r.id === id) || null; }
+function calibRankFor(wins, losses, kd) {
+  wins = Math.max(0, wins | 0); losses = Math.max(0, losses | 0); kd = +kd || 0;
+  if (wins >= 10) return 'legend';
+  if (wins === 9) return 'elite';
+  if (wins === 8) return 'master';
+  if (wins === 7) return 'champion';
+  if (wins === 6) return 'ranger';
+  if (wins === 5) return 'phoenix';
+  if (wins === 4) return 'gold_4';
+  if (wins === 3) return 'gold_3';
+  if (wins === 2) return 'gold_2';
+  if (wins === 1) return 'gold_1';
+  if (kd < 0.25) return 'silver_1';
+  if (kd < 0.55) return 'silver_2';
+  if (kd < 1) return 'silver_3';
+  return 'silver_4';
+}
+function calibModeOf(save, mode) {
+  const c = save && save.calib && save.calib[mode];
+  return Object.assign({ w: 0, l: 0, done: false, rank: '' }, c || {});
+}
+function calibRecord(mode, won, kd) {
+  if (!CALIB_MODES.includes(mode)) return null;
+  if (!SAVE.calib || typeof SAVE.calib !== 'object') SAVE.calib = {};
+  const cur = calibModeOf(SAVE, mode);
+  if (cur.done) return Object.assign({ already: true }, cur);
+  const games = cur.w + cur.l;
+  if (games >= CALIB_GAMES) { cur.done = true; return cur; }
+  if (won) cur.w++; else cur.l++;
+  const nowGames = cur.w + cur.l;
+  let awarded = null;
+  if (nowGames >= CALIB_GAMES) { cur.done = true; cur.rank = calibRankFor(cur.w, cur.l, kd); awarded = cur.rank; }
+  SAVE.calib[mode] = cur;
+  if (awarded) { SAVE.ranks = SAVE.ranks || {}; SAVE.ranks[mode] = awarded; }
+  saveNow();
+  return Object.assign({}, cur, { awarded });
+}
+function calibResetAll() { SAVE.calib = { duel: { w: 0, l: 0, done: false, rank: '' }, allies: { w: 0, l: 0, done: false, rank: '' }, tsarev: { w: 0, l: 0, done: false, rank: '' } }; saveNow(); }
 const ADMIN_PASSWORD = '183183';
 const CLAN_EMBLEMS = [
   { id: 's3', label: 'S3' }, { id: 'wolf', label: 'W' }, { id: 'volt', label: 'V' },
@@ -200,6 +294,10 @@ const DEFAULT_SAVE = {
   ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
   ownedKnives: ['kitchen_steel'], equippedKnife: 'kitchen_steel',
   weaponSkins: {}, ownedWeaponSkins: ['factory'], adminUnlocked: false, adminRainbow: false,
+  ownedStickers: [], weaponStickers: {},
+  ownedGloves: ['gloves_default'], equippedGlove: 'gloves_default',
+  calib: { duel: { w: 0, l: 0, done: false, rank: '' }, allies: { w: 0, l: 0, done: false, rank: '' }, tsarev: { w: 0, l: 0, done: false, rank: '' } },
+  ranks: {},
   map: 'core', mode: 'online', side: 'ct',
   clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0 },
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
@@ -231,7 +329,34 @@ function loadSave() {
   if (!SKINS[out.equipped] || !out.owned.includes(out.equipped)) out.equipped = 'ash';
   if (!MAPS[out.map]) out.map = 'core';
   if (out.mode === 'solo') out.mode = 'tdm';
-  if (!['online', 'tdm', 'bomb'].includes(out.mode)) out.mode = 'online';
+  if (!['online', 'tdm', 'bomb', 'allies', 'tsarev', 'duel'].includes(out.mode)) out.mode = 'online';
+  out.ownedStickers = Array.isArray(s.ownedStickers) ? Array.from(new Set(s.ownedStickers.map(String).filter(id => STICKERS[id]))) : [];
+  out.weaponStickers = {};
+  if (s.weaponStickers && typeof s.weaponStickers === 'object') {
+    for (const wid of Object.keys(s.weaponStickers)) {
+      const arr = Array.isArray(s.weaponStickers[wid]) ? s.weaponStickers[wid] : [];
+      if (!WEAPONS[wid]) continue;
+      out.weaponStickers[wid] = arr.slice(0, MAX_STICKERS_PER_WEAPON).map(String).filter(id => STICKERS[id] && out.ownedStickers.includes(id));
+      if (!out.weaponStickers[wid].length) delete out.weaponStickers[wid];
+    }
+  }
+  out.ownedGloves = Array.isArray(s.ownedGloves) ? Array.from(new Set(s.ownedGloves.map(String).filter(id => GLOVES[id]))) : ['gloves_default'];
+  for (const id of GLOVE_ORDER) { const g = GLOVES[id]; if (g && g.defaultOwned && !out.ownedGloves.includes(id)) out.ownedGloves.push(id); }
+  out.equippedGlove = GLOVES[s.equippedGlove] && out.ownedGloves.includes(s.equippedGlove) ? s.equippedGlove : 'gloves_default';
+  out.calib = { duel: { w: 0, l: 0, done: false, rank: '' }, allies: { w: 0, l: 0, done: false, rank: '' }, tsarev: { w: 0, l: 0, done: false, rank: '' } };
+  if (s.calib && typeof s.calib === 'object') {
+    for (const m of CALIB_MODES) {
+      const c = s.calib[m];
+      if (!c || typeof c !== 'object') continue;
+      const w = Math.max(0, Math.min(CALIB_GAMES, +c.w || 0)), l = Math.max(0, Math.min(CALIB_GAMES, +c.l || 0));
+      out.calib[m] = { w, l, done: !!c.done || (w + l >= CALIB_GAMES), rank: calibRankById(c.rank) ? c.rank : '' };
+    }
+  }
+  out.ranks = {};
+  if (s.ranks && typeof s.ranks === 'object') {
+    for (const m of CALIB_MODES) { if (calibRankById(s.ranks[m])) out.ranks[m] = s.ranks[m]; }
+  }
+  for (const m of CALIB_MODES) { const c = out.calib[m]; if (c.done && c.rank) out.ranks[m] = c.rank; }
   if (out.side !== 't' && out.side !== 'ct') out.side = 'ct';
   out.silver = Math.max(0, Math.round(Number.isFinite(+s.silver) ? +s.silver : (Number.isFinite(+s.coins) ? +s.coins : 250)));
   out.gold = Math.max(0, Math.round(Number.isFinite(+s.gold) ? +s.gold : (Number.isFinite(+s.crystals) ? +s.crystals : 120)));
@@ -733,17 +858,30 @@ class Renderer {
     this.boundMesh = null;
     return mesh;
   }
-  drawModelPart(key, part, matrix) {
+  drawModelPart(key, part, matrix, tint) {
     if (!this.ok) return false;
     const mesh = this._getModelPart(key, part);
     if (!mesh) return false;
     const gl = this.gl;
     if (this.boundMesh !== mesh) this._bindMesh(mesh);
     gl.uniformMatrix4fv(this.uM, false, matrix);
-    gl.uniform3f(this.uColor, 1, 1, 1);
+    if (tint) gl.uniform3f(this.uColor, tint[0], tint[1], tint[2]); else gl.uniform3f(this.uColor, 1, 1, 1);
     gl.uniform1f(this.uEmissive, 0);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
     return true;
+  }
+  // Коробка, привязанная к произвольной матрице (наклейки на оружии, детали модели)
+  boxMat(mat, lx, ly, lz, sx, sy, sz, col, emissive) {
+    if (!this.ok || !mat) return;
+    const gl = this.gl;
+    if (this.boundMesh !== this.mesh) this._bindMesh(this.mesh);
+    const loc = M4.modelEuler(M4.create(), lx || 0, ly || 0, lz || 0, sx, sy, sz, 0, 0, 0);
+    const out = M4.create();
+    M4.mul(out, mat, loc);
+    gl.uniformMatrix4fv(this.uM, false, out);
+    gl.uniform3f(this.uColor, col[0], col[1], col[2]);
+    gl.uniform1f(this.uEmissive, emissive || 0);
+    gl.drawElements(gl.TRIANGLES, this.mesh.count, gl.UNSIGNED_SHORT, 0);
   }
   box(x, y, z, sx, sy, sz, col, rotY, emissive) {
     if (!this.ok) return;
@@ -778,6 +916,7 @@ class Renderer {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
+    this.viewP = P;
     return true;
   }
   dispose() {
@@ -985,7 +1124,8 @@ const Net = (() => {
   function relayPublic(p) {
     return { id: p.id, name: p.name, clan: p.clan || '', level: p.level || 1, skin: p.skin || 'ash', status: p.room ? 'playing' : 'online', map: p.room || SAVE.map || 'core',
       x: +p.x || 0, y: +p.y || 0, z: +p.z || 0, yaw: +p.yaw || 0, pitch: +p.pitch || 0, hp: p.hp == null ? 100 : p.hp, alive: p.alive !== false,
-      kills: p.kills || 0, deaths: p.deaths || 0, score: p.score || 0, crouch: !!p.crouch };
+      kills: p.kills || 0, deaths: p.deaths || 0, score: p.score || 0, crouch: !!p.crouch,
+      weapon: p.weapon || 'rifle', knife: p.knife || 'kitchen_steel', wskin: p.wskin || 'factory' };
   }
   function relaySelfPublic() { const r = relayEnsure(); return relayPublic(r.self); }
   function relayRoomPeers() {
@@ -1129,6 +1269,10 @@ const Net = (() => {
       if (/^\d{8}$/.test(fid) && fid !== r.id && !friendIds.includes(fid) && friendIds.length < 50) {
         relayAddFriend(fid, { name: m.name, clan: m.clan, level: m.level, skin: m.skin, status: 'online' });
       }
+      return;
+    }
+    if (r.id && topic === RELAY_PREFIX + 'friend/' + r.id && m.t === 'invite') {
+      emitUi('invite', { from: String(m.from || m.id || ''), fromName: m.name || 'Друг', mode: m.mode || 'ffa', map: m.map || 'core', lobbyId: m.lobbyId || '', lobbyName: m.lobbyName || 'Лобби' });
       return;
     }
     if (topic === RELAY_PREFIX + 'presence' && m.t === 'pres') {
@@ -1307,8 +1451,8 @@ const Net = (() => {
     opts = opts || {};
     const id = 'L' + Math.random().toString(36).slice(2, 8).toUpperCase();
     const map = MAPS[opts.map] ? opts.map : 'core';
-    const mode = ['duel', 'custom', 'ffa'].includes(opts.mode) ? opts.mode : 'custom';
-    const maxPlayers = +opts.maxPlayers > 0 ? Math.min(12, Math.max(2, +opts.maxPlayers)) : (mode === 'duel' ? 2 : 6);
+    const mode = ['duel', 'custom', 'ffa', 'allies', 'tsarev'].includes(opts.mode) ? opts.mode : 'custom';
+    const maxPlayers = +opts.maxPlayers > 0 ? Math.min(12, Math.max(2, +opts.maxPlayers)) : (mode === 'duel' || mode === 'allies' ? 2 : (mode === 'tsarev' ? 10 : 6));
     return relayJoinRoom({ map, roomId: id, custom: true, mode, maxPlayers, target: mode === 'duel' ? 10 : 20, name: String(opts.name || 'Лобби').slice(0, 20) });
   }
   function relayJoinLobby(roomId) {
@@ -1376,8 +1520,20 @@ const Net = (() => {
         if (Number.isFinite(+obj.y)) r.self.y = +obj.y;
         if (Number.isFinite(+obj.yaw)) r.self.yaw = +obj.yaw;
         if (Number.isFinite(+obj.pitch)) r.self.pitch = +obj.pitch;
+        if (typeof obj.weapon === 'string' && (WEAPONS[obj.weapon] || obj.weapon === 'knife')) r.self.weapon = obj.weapon;
+        if (typeof obj.knife === 'string' && KNIVES[obj.knife]) r.self.knife = obj.knife;
+        if (typeof obj.wskin === 'string' && WEAPON_SKINS[obj.wskin]) r.self.wskin = obj.wskin;
       }
       relayPublishState(false); return true;
+    }
+    if (t === 'friend_invite') {
+      const fid = String(obj.id || '').replace(/\D/g, '');
+      if (/^\d{8}$/.test(fid) && fid !== r.id) {
+        relayPublish(RELAY_PREFIX + 'friend/' + fid, { t: 'invite', from: r.id, id: r.id, name: SAVE.name || 'Игрок', clan: SAVE.clan.tag || '',
+          lobbyId: String(obj.lobbyId || ''), mode: String(obj.mode || 'ffa'), map: String(obj.map || SAVE.map || 'core'), lobbyName: String(obj.name || 'Лобби').slice(0, 20) });
+        return true;
+      }
+      return false;
     }
     if (t === 'shoot') { relayShoot(obj); return true; }
     if (t === 'leave' || t === 'lobby_leave') { relayLeaveRoom(); return true; }

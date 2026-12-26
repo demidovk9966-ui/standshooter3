@@ -16,7 +16,7 @@ const shared = require('./src/shared/maps.js');
 const { buildMap, resolveMove, rayWorld, raySphere, rayAABB, pickSpawn, clamp } = shared;
 
 const SRC_DIR = path.join(__dirname, 'src');
-const MAP_IDS = ['core', 'port', 'dunes', 'sakura'];
+const MAP_IDS = ['core', 'port', 'dunes', 'sakura', 'sandstone'];
 
 const MAX_PLAYERS = 12;
 const ROUND_TARGET = 20;
@@ -70,7 +70,7 @@ const DEFAULT_SKIN = 'ash';
 const ACCOUNT_ID_RE = /^[1-9][0-9]{7}$/;
 const MAX_FRIENDS = 50;
 const MAX_LOBBY_NAME = 20;
-const LOBBY_MODES = ['duel', 'custom', 'ffa'];
+const LOBBY_MODES = ['duel', 'custom', 'ffa', 'allies', 'tsarev'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

@@ -47,7 +47,7 @@
         <div class="mini-stat"><span>Ваш ранг</span><b id="sideRank">Новобранец</b></div>
         <div class="mini-stat"><span>Побед</span><b id="sideWins">0</b></div>
         <div class="mini-stat"><span>Клан</span><b id="sideClan">—</b></div>
-        <div class="version">v2.8 · WINTER UPDATE · 2026</div>
+        <div class="version">v2.9 · STICKERS &amp; CALIBRATION · 2026</div>
       </div>
     </aside>
 
@@ -87,6 +87,14 @@
         </div>
       </div>
 
+      <div class="panel calib-panel">
+        <div class="panel-head">
+          <span>Калибровка и ранги</span>
+          <span class="chip dim">10 каток</span>
+        </div>
+        <div class="calib-box" id="calibBox"></div>
+      </div>
+
       <div class="panel friends-panel">
         <div class="panel-head">
           <span>Друзья</span>
@@ -115,6 +123,9 @@
           <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>FFA до 20 килов</span></button>
           <button id="modeTdm" data-mode="tdm"><i></i><b>КОМАНДНЫЙ БОЙ</b><span>спецназ против террористов</span></button>
           <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>закупка, бомба и дефьюзер</span></button>
+          <button id="modeAllies" data-mode="allies"><i></i><b>СОЮЗНИКИ 2×2</b><span>калибровка · с другом против ботов</span></button>
+          <button id="modeTsarev" data-mode="tsarev"><i></i><b>ЦАРЁВЫ 5×5</b><span>Сэндстоун · калибровка</span></button>
+          <button id="modeDuel" data-mode="duel"><i></i><b>ДУЭЛЬ 1×1</b><span>калибровка · с другом или ботом</span></button>
         </div>
         <div class="side-switch" id="sideSwitch">
           <button type="button" data-side="ct" class="active">СПЕЦНАЗ</button>
@@ -129,10 +140,15 @@
 
     <aside class="right-col">
       <div class="panel news-panel">
-        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.8</span></div>
+        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.9</span></div>
         <div class="news-list">
           <article class="news-item">
-            <div class="news-tag hot">Онлайн</div>
+            <div class="news-tag hot">Обновление 2.9</div>
+            <h3>Стикеры, ножи M9 и керамбиты, перчатки и калибровка</h3>
+            <p>Более 40 стикеров, которые клеятся на оружие (в инвентаре — до 4 слотов на ствол). Перчатки 5 видов. Новая анимация бабочки в духе CS:GO, ножи M9 «Байонет» и «Тигр», керамбиты. Исправлено оружие и нож в онлайн FFA. Правая кнопка по другу в боковом меню — приглашение в лобби. Новые режимы: «Союзники» 2×2 с другом против ботов, «Царёвы» 5×5 на большой карте «Сэндстоун» (мид, пленты A/B, Дом, Апарты, Пески) и «Дуэль» 1×1 — с калибровкой 10 каток и рангами от Сильвер 1 до Легенды.</p>
+          </article>
+          <article class="news-item">
+            <div class="news-tag">Зима</div>
             <h3>Зимнее обновление 2.8: Дед Мороз, умные боты и снег</h3>
             <p>Скины агентов: Дед Мороз (доступен сразу), Снегурочка и Новогодний эльф — все боты и противники теперь в костюмах Деда Мороза. Боты прыгают, приседают, ведут огонь очередями и играют точнее, а тиммейт-бот прикрывает игрока. В одиночной «Бомбе» игрок всегда террорист и может заложить бомбу на пленте A или B. Вся игра и вкладка «Друзья» оформлены в зимнем стиле, все карты засыпаны снегом.</p>
           </article>
