@@ -163,10 +163,11 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
   const pal = knifePalette(k);
   const sw = swing || 0, sc = scale || 1;
   if (k.type === 'butterfly') {
-    const a = (spin || 0) * 2.4;
-    const splay = 0.14 + Math.sin(a * 2.1) * 0.24;
+    // В покое бабочка просто открыта в руке; вращение — только при ударе/осмотре.
+    const idle = spin ? Math.sin(spin * 1.3) * 0.035 : 0;
+    const splay = 0.12 + idle + sw * 0.5;
     return drawModel(r, key, x, y, z, 0.32, yaw + Math.PI, 0, sc * 1.05, {
-      palette: pal, hands: false, spinZ: a + sw * 3.4,
+      palette: pal, hands: false, spinZ: sw * 2.6,
       parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }
     });
   }
@@ -2054,10 +2055,13 @@ const Game = (() => {
       const drop = dip + Math.abs(bobY) * 0.3;
       const key = knifeModelKey(k);
       if (k.type === 'butterfly') {
-        const spinAngle = t * 0.0042 + sw * 3.6 + insp * Math.PI * 4;
-        const splay = 0.10 + Math.sin(spinAngle * 2.25) * 0.34 + insP * 0.25;
-        drawModel(R, key, 0.255 + bobX - sw * 0.08 - insP * 0.03, -0.135 + bobY - dip * 0.7 + sw * 0.04 + insP * 0.09, -0.44 - sw * 0.07,
-          0.12, 0.08, -0.22 + insP * 0.35, 1.02,
+        // Никакого бесконечного вращения: в покое бабочка красиво открыта в руке,
+        // на V — плавный переворот с раскрытием/складыванием рукоятей, на ЛКМ — короткий замах.
+        const insEase = insp > 0 ? insp * insp * (3 - 2 * insp) : 0;
+        const spinAngle = sw * 2.8 + insEase * Math.PI * 2;
+        const splay = 0.10 + sw * 0.48 + Math.sin(insEase * Math.PI * 2) * 0.36;
+        drawModel(R, key, 0.255 + bobX - sw * 0.08 - insP * 0.035, -0.135 + bobY - dip * 0.7 + sw * 0.04 + insP * 0.09, -0.44 - sw * 0.07 + insP * 0.03,
+          lerp(0.12, 0.2, insP) + sw * 0.25, 0.08 + insEase * 0.22, -0.22 + insP * 0.42, 1.02 + insP * 0.04,
           { palette: kp, hands: true, spinZ: spinAngle, parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] } });
         return;
       }
