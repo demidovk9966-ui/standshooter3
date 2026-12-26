@@ -778,3 +778,50 @@ kbd{display:inline-block;padding:1px 5px;margin:0 2px;border-radius:4px;backgrou
   .touch-btns{width:min(56vw,330px)}
 }
 @media (pointer:coarse){ .buy-hint{display:none} }
+
+/* ===== 2.5: магазин по столбцам, панель состава, табло, наблюдатель ===== */
+.side-switch{display:flex;gap:8px;justify-content:center;margin-top:10px}
+.side-switch button{padding:8px 16px;border-radius:9px;border:1px solid rgba(160,190,220,.25);background:rgba(10,18,28,.7);color:#b8c7d8;font-weight:700;font-size:12px;cursor:pointer}
+.side-switch button.active[data-side="ct"]{background:rgba(56,200,255,.2);border-color:#38c8ff;color:#e9f8ff}
+.side-switch button.active[data-side="t"]{background:rgba(255,122,26,.2);border-color:#ff7a1a;color:#fff0df}
+.alive-strip{position:absolute;top:126px;left:50%;transform:translateX(-50%);z-index:13;padding:5px 14px;border-radius:20px;background:rgba(5,10,16,.72);border:1px solid rgba(140,180,220,.2);color:#c9d8e8;font-size:11px;letter-spacing:.4px;pointer-events:none}
+.alive-strip b{color:#fff}
+.team-badge{position:absolute;top:18px;left:18px;z-index:13;padding:6px 12px;border-radius:8px;font-size:11px;font-weight:800;letter-spacing:.7px;pointer-events:none;border:1px solid}
+.team-badge.team-ct{background:rgba(20,80,110,.55);border-color:rgba(56,200,255,.5);color:#bdeeff}
+.team-badge.team-t{background:rgba(110,50,15,.55);border-color:rgba(255,122,26,.5);color:#ffe1c4}
+.side-panel{position:absolute;right:10px;top:64px;z-index:13;width:230px;max-height:calc(100vh - 190px);overflow:hidden;border-radius:12px;background:rgba(6,12,19,.82);border:1px solid rgba(120,160,200,.22);font-size:11px;color:#d6e2ee;pointer-events:none;backdrop-filter:blur(5px)}
+.sp-head{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid rgba(120,160,200,.18);letter-spacing:.5px;font-size:10px;color:#9fb6cc}
+.sp-list{padding:4px 6px;max-height:260px;overflow:hidden}
+.sp-row{display:grid;grid-template-columns:8px 1fr auto auto;gap:4px;align-items:center;padding:5px 5px;border-radius:6px;margin:2px 0;background:rgba(255,255,255,.025)}
+.sp-row.me{background:rgba(56,200,255,.1)}
+.sp-row.dead{opacity:.45}
+.sp-dot{width:6px;height:6px;border-radius:50%;background:#38c8ff}.sp-row.team-t .sp-dot{background:#ff7a1a}
+.sp-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-kd,.sp-money{font-variant-numeric:tabular-nums;color:#a9c0d6}
+.sp-load{grid-column:1/-1;color:#7f97ad;font-size:10px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-foot{padding:7px 10px;border-top:1px solid rgba(120,160,200,.18);display:flex;flex-direction:column;gap:3px}
+.sp-foot div{display:flex;justify-content:space-between;gap:8px}.sp-foot span{color:#8ea7be}.sp-foot b{color:#ffe39a}
+.nade-bar{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);z-index:13;display:flex;gap:7px;pointer-events:none}
+.nade-chip{padding:4px 9px;border-radius:8px;background:rgba(6,12,19,.75);border:1px solid rgba(130,170,210,.25);font-size:10px;color:#d9e8f6}.nade-chip.empty{opacity:.4}.nade-chip kbd{background:rgba(255,255,255,.12);border-radius:4px;padding:1px 4px;font-size:9px}
+.flash-overlay{position:absolute;inset:0;z-index:15;background:#fff;opacity:0;pointer-events:none;transition:opacity .08s linear}
+.spectate-overlay{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:17;pointer-events:auto}
+.spec-card{background:rgba(6,12,19,.88);border:1px solid rgba(130,175,220,.35);border-radius:12px;padding:10px 18px;text-align:center;color:#dce9f6}
+.spec-card span{font-size:10px;color:#8fa9c0;letter-spacing:.6px}.spec-card b{display:block;font-size:16px;margin:3px 0}.spec-card p{margin:0 0 7px;font-size:11px;color:#a9c0d6}.spec-btns{display:flex;gap:8px;justify-content:center}.spec-btns button{padding:6px 10px;border-radius:7px;border:1px solid rgba(130,175,220,.35);background:rgba(20,35,52,.9);color:#dce9f6;cursor:pointer;font-size:11px}
+.scoreboard{position:absolute;inset:0;z-index:19;display:grid;place-items:center;background:rgba(2,6,11,.72);pointer-events:none}
+.sb-card{width:min(860px,94vw);max-height:80vh;overflow:auto;background:rgba(8,14,22,.96);border:1px solid rgba(130,175,220,.3);border-radius:14px;padding:16px 18px;color:#dce9f6}
+.sb-card h3{margin:0 0 10px;font-size:14px;letter-spacing:.7px;color:#9fc2df}.sb-card table{width:100%;border-collapse:collapse;font-size:12px}.sb-card th{text-align:left;color:#8ea7be;font-weight:600;font-size:10px;letter-spacing:.5px;padding:6px 8px;border-bottom:1px solid rgba(130,175,220,.22)}.sb-card td{padding:7px 8px;border-bottom:1px solid rgba(130,175,220,.1)}.sb-card tr.me td{background:rgba(56,200,255,.1);font-weight:700}.sb-card tr.dead td{opacity:.5}.sb-card tr.team-ct td:nth-child(2){color:#7fdcff}.sb-card tr.team-t td:nth-child(2){color:#ffb078}
+.buy-card-wide{width:min(1220px,97vw)!important;max-height:92vh;overflow:auto!important;padding:16px 18px!important}
+.buy-card-wide header span i{color:#ffe39a;font-style:normal}.buy-card-wide header small{display:block;color:#9fb6cc;font-size:11px;margin-top:2px}
+.buy-columns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
+.buy-col{background:rgba(255,255,255,.03);border:1px solid rgba(120,160,200,.18);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.buy-col h4,.buy-bottom-group h4{margin:0 0 2px;font-size:10px;letter-spacing:.5px;color:#9fb6cc;font-weight:700}
+.buy-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:7px 9px;border-radius:8px;border:1px solid rgba(120,160,200,.22);background:rgba(12,22,34,.82);color:#e5f0fa;cursor:pointer}
+.buy-item:hover:not(:disabled){border-color:#38c8ff;background:rgba(25,55,80,.85)}
+.buy-item:disabled{opacity:.45;cursor:default}
+.buy-item.owned{border-color:rgba(255,210,110,.45)}
+.bi-name{font-weight:700;font-size:12px;line-height:1.2}.bi-meta{font-size:10px;color:#91a9bf}.bi-price{font-size:11px;color:#ffe39a;font-weight:700}
+.buy-bottom{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin:8px 0 10px}
+.buy-bottom-group{background:rgba(255,255,255,.03);border:1px solid rgba(120,160,200,.18);border-radius:10px;padding:8px}
+.buy-bottom-row{display:flex;flex-wrap:wrap;gap:6px}.buy-nade,.buy-support{width:auto;min-width:130px;flex:1}
+@media (max-width:900px){.buy-columns{grid-template-columns:repeat(2,1fr)}.buy-bottom{grid-template-columns:1fr}.side-panel{display:none}.nade-bar{bottom:96px}}
+@media (max-width:560px){.buy-columns{grid-template-columns:1fr}}

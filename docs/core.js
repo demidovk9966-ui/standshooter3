@@ -46,10 +46,77 @@ const SKINS = {
 };
 const SHOP_ORDER = ['ash', 'neon', 'blood', 'hunter', 'frost', 'gold', 'void'];
 const WEAPONS = {
-  rifle: { id: 'rifle', slot: 1, name: 'S3-ШТУРМ AK', short: 'ШТУРМ', mag: 30, reserve: 180, damage: 32, head: 100, fireCd: 0.105, reload: 1.55, spread: 0.0042, auto: true, range: 175, speed: 220, price: 2000, knife: false },
-  pistol: { id: 'pistol', slot: 2, name: 'S3-ПМ ПИСТОЛЕТ', short: 'ПИСТОЛЕТ', mag: 12, reserve: 60, damage: 26, head: 85, fireCd: 0.22, reload: 1.15, spread: 0.006, auto: false, range: 110, speed: 190, price: 300, knife: false },
-  knife: { id: 'knife', slot: 3, name: 'БОЕВОЙ НОЖ', short: 'НОЖ', mag: 0, reserve: 0, damage: 65, head: 125, fireCd: 0.42, reload: 0, spread: 0, auto: false, range: 2.6, speed: 0, price: 200, knife: true }
+  // старые id оставлены для онлайна и обратной совместимости
+  rifle: { id: 'rifle', slot: 1, cat: 'rifle', side: 'both', model: 'rifle', name: 'S3-ШТУРМ AK', short: 'ШТУРМ', mag: 30, reserve: 180, damage: 32, head: 100, fireCd: 0.105, reload: 1.55, spread: 0.0042, auto: true, range: 175, speed: 220, price: 2000, knife: false },
+  pistol: { id: 'pistol', slot: 2, cat: 'pistol', side: 'both', model: 'pistol', name: 'S3-ПМ ПИСТОЛЕТ', short: 'ПИСТОЛЕТ', mag: 12, reserve: 60, damage: 26, head: 85, fireCd: 0.22, reload: 1.15, spread: 0.006, auto: false, range: 110, speed: 190, price: 300, knife: false },
+  knife: { id: 'knife', slot: 3, cat: 'knife', side: 'both', model: 'knife', name: 'БОЕВОЙ НОЖ', short: 'НОЖ', mag: 0, reserve: 0, damage: 65, head: 125, fireCd: 0.42, reload: 0, spread: 0, auto: false, range: 2.6, speed: 0, price: 200, knife: true },
+  // пистолеты
+  usp: { id: 'usp', slot: 2, cat: 'pistol', side: 'ct', model: 'usp', handsKey: 'pistol', name: 'USP-S «Юспик»', short: 'USP-S', mag: 12, reserve: 48, damage: 34, head: 92, fireCd: 0.20, reload: 1.35, spread: 0.0048, auto: false, range: 125, speed: 215, price: 200, knife: false, viewScale: 1.05 },
+  glock: { id: 'glock', slot: 2, cat: 'pistol', side: 't', model: 'glock', handsKey: 'pistol', name: 'Glock-18', short: 'ГЛОК', mag: 20, reserve: 80, damage: 26, head: 78, fireCd: 0.17, reload: 1.25, spread: 0.0058, auto: false, range: 115, speed: 205, price: 200, knife: false, viewScale: 1.05 },
+  deagle: { id: 'deagle', slot: 2, cat: 'pistol', side: 'both', model: 'deagle', handsKey: 'pistol', name: 'Desert Eagle «Дигл»', short: 'ДИГЛ', mag: 7, reserve: 35, damage: 62, head: 180, fireCd: 0.30, reload: 1.75, spread: 0.0075, auto: false, range: 150, speed: 260, price: 700, knife: false, viewScale: 1.02 },
+  dualies: { id: 'dualies', slot: 2, cat: 'pistol', side: 'both', model: 'dualies', handsKey: 'pistol', name: 'Dual Berettas «Беретты»', short: 'БЕРЕТТЫ', mag: 30, reserve: 90, damage: 27, head: 80, fireCd: 0.15, reload: 1.95, spread: 0.008, auto: false, range: 115, speed: 215, price: 300, knife: false, viewScale: 1.08 },
+  zeus: { id: 'zeus', slot: 2, cat: 'pistol', side: 'both', model: 'zeus', handsKey: 'pistol', name: 'Zeus x27 «Зевс»', short: 'ZEUS', mag: 1, reserve: 0, damage: 120, head: 150, fireCd: 1.1, reload: 0, spread: 0.002, auto: false, range: 9, speed: 320, price: 200, knife: false, oneShot: true, viewScale: 1.03 },
+  // пистолеты-пулемёты
+  mp5: { id: 'mp5', slot: 1, cat: 'smg', side: 'both', model: 'mp5', handsKey: 'rifle', name: 'MP5', short: 'MP5', mag: 30, reserve: 120, damage: 26, head: 82, fireCd: 0.085, reload: 1.9, spread: 0.0045, auto: true, range: 160, speed: 230, price: 1500, knife: false, viewScale: 0.94 },
+  uzi: { id: 'uzi', slot: 1, cat: 'smg', side: 'both', model: 'uzi', handsKey: 'rifle', name: 'UZI', short: 'UZI', mag: 32, reserve: 128, damage: 23, head: 74, fireCd: 0.072, reload: 2.0, spread: 0.0055, auto: true, range: 150, speed: 225, price: 1200, knife: false, viewScale: 0.93 },
+  mp9: { id: 'mp9', slot: 1, cat: 'smg', side: 'ct', model: 'mp9', handsKey: 'rifle', name: 'MP9', short: 'MP9', mag: 30, reserve: 120, damage: 24, head: 76, fireCd: 0.08, reload: 1.8, spread: 0.005, auto: true, range: 155, speed: 230, price: 1050, knife: false, viewScale: 0.93 },
+  mac10: { id: 'mac10', slot: 1, cat: 'smg', side: 't', model: 'mac10', handsKey: 'rifle', name: 'MAC-10', short: 'MAC-10', mag: 30, reserve: 120, damage: 24, head: 78, fireCd: 0.07, reload: 1.9, spread: 0.006, auto: true, range: 145, speed: 225, price: 1050, knife: false, viewScale: 0.93 },
+  // винтовки спецназа
+  m4a1: { id: 'm4a1', slot: 1, cat: 'rifle', side: 'ct', model: 'm4a1', handsKey: 'rifle', name: 'M4A1-S', short: 'M4A1-S', mag: 20, reserve: 100, damage: 34, head: 98, fireCd: 0.10, reload: 2.1, spread: 0.0038, auto: true, range: 190, speed: 250, price: 2900, knife: false, viewScale: 0.92 },
+  m4a4: { id: 'm4a4', slot: 1, cat: 'rifle', side: 'ct', model: 'm4a4', handsKey: 'rifle', name: 'M4A4', short: 'M4A4', mag: 30, reserve: 120, damage: 33, head: 96, fireCd: 0.09, reload: 2.3, spread: 0.004, auto: true, range: 190, speed: 250, price: 3100, knife: false, viewScale: 0.92 },
+  m16: { id: 'm16', slot: 1, cat: 'rifle', side: 'ct', model: 'm16', handsKey: 'rifle', name: 'M16A4 с прицелом', short: 'M16A4', mag: 30, reserve: 120, damage: 36, head: 104, fireCd: 0.10, reload: 2.2, spread: 0.0035, auto: true, range: 200, speed: 260, price: 2700, knife: false, scoped: true, viewScale: 0.90 },
+  // винтовки террористов
+  galil: { id: 'galil', slot: 1, cat: 'rifle', side: 't', model: 'galil', handsKey: 'rifle', name: 'Galil AR «Коллаж»', short: 'ГАЛИЛЬ', mag: 35, reserve: 140, damage: 32, head: 92, fireCd: 0.095, reload: 2.2, spread: 0.0045, auto: true, range: 185, speed: 245, price: 1800, knife: false, viewScale: 0.92 },
+  ak12: { id: 'ak12', slot: 1, cat: 'rifle', side: 't', model: 'ak12', handsKey: 'rifle', name: 'AK-12 с прицелом', short: 'AK-12', mag: 30, reserve: 120, damage: 39, head: 115, fireCd: 0.10, reload: 2.0, spread: 0.0044, auto: true, range: 195, speed: 255, price: 2700, knife: false, scoped: true, viewScale: 0.91 },
+  val: { id: 'val', slot: 1, cat: 'rifle', side: 't', model: 'val', handsKey: 'rifle', name: 'АС «Вал»', short: 'ВАЛ', mag: 20, reserve: 100, damage: 34, head: 100, fireCd: 0.085, reload: 2.0, spread: 0.0036, auto: true, range: 175, speed: 240, price: 2900, knife: false, viewScale: 0.91 },
+  famas: { id: 'famas', slot: 1, cat: 'rifle', side: 't', model: 'famas', handsKey: 'rifle', name: 'FAMAS F1 «Фанфал»', short: 'FAMAS', mag: 25, reserve: 100, damage: 30, head: 88, fireCd: 0.09, reload: 2.1, spread: 0.0042, auto: true, range: 180, speed: 240, price: 2050, knife: false, viewScale: 0.92 },
+  // дробовики и пулемёт
+  nova: { id: 'nova', slot: 1, cat: 'heavy', side: 'both', model: 'nova', handsKey: 'rifle', name: 'Nova «Дробовик»', short: 'NOVA', mag: 8, reserve: 32, damage: 16, head: 24, pellets: 8, fireCd: 0.75, reload: 2.1, spread: 0.012, auto: false, range: 45, speed: 190, price: 1050, knife: false, viewScale: 0.90 },
+  sawedoff: { id: 'sawedoff', slot: 1, cat: 'heavy', side: 'both', model: 'sawedoff', handsKey: 'rifle', name: 'Sawed-Off «Обрез»', short: 'ОБРЕЗ', mag: 2, reserve: 16, damage: 15, head: 24, pellets: 10, fireCd: 0.85, reload: 2.2, spread: 0.014, auto: false, range: 32, speed: 180, price: 1100, knife: false, viewScale: 0.94 },
+  spas12: { id: 'spas12', slot: 1, cat: 'heavy', side: 'both', model: 'spas12', handsKey: 'rifle', name: 'SPAS-12 «Спас-дробовик»', short: 'SPAS-12', mag: 7, reserve: 28, damage: 17, head: 26, pellets: 9, fireCd: 0.65, reload: 2.4, spread: 0.012, auto: false, range: 48, speed: 195, price: 2000, knife: false, viewScale: 0.90 },
+  m249: { id: 'm249', slot: 1, cat: 'heavy', side: 'both', model: 'm249', handsKey: 'rifle', name: 'M249 с прицелом', short: 'M249', mag: 100, reserve: 200, damage: 30, head: 90, fireCd: 0.075, reload: 3.6, spread: 0.006, auto: true, range: 200, speed: 250, price: 5200, knife: false, scoped: true, viewScale: 0.86 },
+  // снайперские винтовки
+  m40: { id: 'm40', slot: 1, cat: 'sniper', side: 'both', model: 'm40', handsKey: 'rifle', name: 'M40', short: 'M40', mag: 5, reserve: 20, damage: 65, head: 160, fireCd: 0.95, reload: 2.5, spread: 0.001, auto: false, range: 300, speed: 600, price: 3100, knife: false, scoped: true, viewScale: 0.86 },
+  awp: { id: 'awp', slot: 1, cat: 'sniper', side: 'both', model: 'awp', handsKey: 'rifle', name: 'AWP «Авик»', short: 'AWP', mag: 5, reserve: 20, damage: 115, head: 220, fireCd: 1.25, reload: 2.8, spread: 0.0008, auto: false, range: 350, speed: 700, price: 4750, knife: false, scoped: true, viewScale: 0.85 },
+  m110: { id: 'm110', slot: 1, cat: 'sniper', side: 'both', model: 'm110', handsKey: 'rifle', name: 'M110', short: 'M110', mag: 10, reserve: 40, damage: 58, head: 145, fireCd: 0.55, reload: 2.6, spread: 0.0012, auto: false, range: 320, speed: 650, price: 4600, knife: false, scoped: true, viewScale: 0.86 },
+  barrett: { id: 'barrett', slot: 1, cat: 'sniper', side: 'both', model: 'barrett', handsKey: 'rifle', name: 'Barrett M82', short: 'BARRETT', mag: 10, reserve: 40, damage: 125, head: 240, fireCd: 1.1, reload: 3.0, spread: 0.0015, auto: false, range: 360, speed: 720, price: 5200, knife: false, scoped: true, viewScale: 0.82 }
 };
+const BUY_MENU = {
+  ct: [
+    { id: 'pistols', name: 'ПИСТОЛЕТЫ', items: ['usp', 'deagle', 'dualies', 'zeus'] },
+    { id: 'smg', name: 'ПИСТОЛЕТЫ-ПУЛЕМЁТЫ', items: ['mp5', 'uzi', 'mp9'] },
+    { id: 'rifles', name: 'ВИНТОВКИ', items: ['m4a1', 'm4a4', 'm16'] },
+    { id: 'heavy', name: 'ДРОБОВИКИ И ПУЛЕМЁТ', items: ['nova', 'sawedoff', 'spas12', 'm249'] },
+    { id: 'snipers', name: 'СНАЙПЕРСКИЕ ВИНТОВКИ', items: ['m40', 'awp', 'm110', 'barrett'] }
+  ],
+  t: [
+    { id: 'pistols', name: 'ПИСТОЛЕТЫ', items: ['glock', 'dualies', 'deagle', 'zeus'] },
+    { id: 'smg', name: 'ПИСТОЛЕТЫ-ПУЛЕМЁТЫ', items: ['mp5', 'uzi', 'mac10'] },
+    { id: 'rifles', name: 'ВИНТОВКИ', items: ['galil', 'ak12', 'val', 'famas'] },
+    { id: 'heavy', name: 'ДРОБОВИКИ И ПУЛЕМЁТ', items: ['nova', 'sawedoff', 'spas12', 'm249'] },
+    { id: 'snipers', name: 'СНАЙПЕРСКИЕ ВИНТОВКИ', items: ['m40', 'awp', 'm110', 'barrett'] }
+  ]
+};
+const GRENADES = {
+  he: { id: 'he', name: 'HE-граната', short: 'HE', price: 300, max: 1, key: '4', dmg: 85, radius: 5.5, fuse: 1.6, color: '#d24a2f' },
+  flash: { id: 'flash', name: 'Флешбанк', short: 'FLASH', price: 200, max: 2, key: '5', dmg: 0, radius: 7.0, fuse: 1.4, blind: 3.2, color: '#d7dde8' },
+  smoke: { id: 'smoke', name: 'Дымовая шашка', short: 'SMOKE', price: 300, max: 1, key: '6', dmg: 0, radius: 5.0, fuse: 1.2, dur: 12, color: '#8d99a8' },
+  molotov: { id: 'molotov', name: 'Молотов', short: 'MOLOTOV', price: 400, max: 1, key: '7', dmg: 22, radius: 3.8, fuse: 1.3, dur: 7, color: '#ff7a1a' }
+};
+const GRENADE_ORDER = ['he', 'flash', 'smoke', 'molotov'];
+const ARMOR_PRICE = 650;
+const DEFUSE_PRICE = 200;
+const ROUND_INCOME = 1000;
+const TEAM_INFO = {
+  ct: { id: 'ct', name: 'СПЕЦНАЗ', short: 'КТ', color: '#38c8ff' },
+  t: { id: 't', name: 'ТЕРРОРИСТЫ', short: 'Т', color: '#ff7a1a' }
+};
+function teamDefaultPistol(team) { return team === 't' ? 'glock' : 'usp'; }
+function weaponModelKey(id) {
+  if (id === 'knife') return 'knife_kitchen';
+  const w = WEAPONS[id];
+  return (w && w.model) || (id === 'pistol' ? 'pistol' : 'rifle');
+}
 const STAT_LABELS = ['Урон', 'Скорострельность', 'Точность', 'Контроль'];
 const KNIVES = {
   kitchen_steel: { id: 'kitchen_steel', name: 'Кухонный нож', type: 'kitchen', priceGold: 0, defaultOwned: true, desc: 'Стандартный кухонный нож — есть у каждого с самого начала', c1: '#7c8798', c2: '#dfe7f2', grip: '#202733' },
@@ -118,7 +185,7 @@ const DEFAULT_SAVE = {
   owned: ['ash'], equipped: 'ash',
   ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
   ownedKnives: ['kitchen_steel'], equippedKnife: 'kitchen_steel',
-  map: 'core', mode: 'online',
+  map: 'core', mode: 'online', side: 'ct',
   clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0 },
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
     cross: { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true } },
@@ -145,6 +212,7 @@ function loadSave() {
   if (!MAPS[out.map]) out.map = 'core';
   if (out.mode === 'solo') out.mode = 'tdm';
   if (!['online', 'tdm', 'bomb'].includes(out.mode)) out.mode = 'online';
+  if (out.side !== 't' && out.side !== 'ct') out.side = 'ct';
   out.silver = Math.max(0, Math.round(Number.isFinite(+s.silver) ? +s.silver : (Number.isFinite(+s.coins) ? +s.coins : 250)));
   out.gold = Math.max(0, Math.round(Number.isFinite(+s.gold) ? +s.gold : (Number.isFinite(+s.crystals) ? +s.crystals : 120)));
   out.boostXp = Math.max(0, +out.boostXp || 0);

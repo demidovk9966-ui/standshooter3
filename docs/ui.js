@@ -100,6 +100,7 @@ function updatePlaySub() {
 
 function applyModeUI() {
   $$('#modeSwitch button').forEach(b => b.classList.toggle('active', b.dataset.mode === SAVE.mode));
+  $$('#sideSwitch button').forEach(b => b.classList.toggle('active', b.dataset.side === SAVE.side));
   updatePlaySub();
 }
 
@@ -1172,6 +1173,10 @@ function boot() {
   $('#btnDaily').addEventListener('click', claimDaily);
 
   $$('#modeSwitch button').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+  $$('#sideSwitch button').forEach(btn => btn.addEventListener('click', () => {
+    SAVE.side = btn.dataset.side === 't' ? 't' : 'ct';
+    saveNow(); applyModeUI(); Sound.ui();
+  }));
 
   $('#btnPlay').addEventListener('click', () => {
     Sound.resume(); Sound.ui();

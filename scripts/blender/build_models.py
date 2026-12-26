@@ -10,6 +10,8 @@ if HERE not in sys.path:
 import lib_geometry as G
 import models_guns as guns
 import models_knives as knives
+import models_arsenal as ars
+import models_arsenal_heavy as heav
 
 BUILDERS = [
     ('rifle', guns.build_rifle),
@@ -17,6 +19,16 @@ BUILDERS = [
     ('knife_kitchen', knives.build_knife_kitchen),
     ('knife_butterfly', knives.build_knife_butterfly),
     ('knife_karambit', knives.build_knife_karambit),
+    ('usp', ars.build_usp), ('glock', ars.build_glock), ('deagle', ars.build_deagle),
+    ('dualies', ars.build_dualies), ('zeus', ars.build_zeus),
+    ('mp5', ars.build_mp5), ('uzi', ars.build_uzi), ('mp9', ars.build_mp9), ('mac10', ars.build_mac10),
+    ('m4a1', ars.build_m4a1), ('m4a4', ars.build_m4a4), ('m16', ars.build_m16),
+    ('galil', ars.build_galil), ('ak12', ars.build_ak12), ('val', ars.build_val), ('famas', ars.build_famas),
+    ('nova', heav.build_nova), ('sawedoff', heav.build_sawedoff), ('spas12', heav.build_spas12),
+    ('m249', heav.build_m249), ('m40', heav.build_m40), ('awp', heav.build_awp),
+    ('m110', heav.build_m110), ('barrett', heav.build_barrett),
+    ('grenade_he', heav.build_grenade_he), ('grenade_flash', heav.build_grenade_flash),
+    ('grenade_smoke', heav.build_grenade_smoke), ('grenade_molotov', heav.build_grenade_molotov),
 ]
 
 

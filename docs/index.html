@@ -114,7 +114,11 @@
         <div class="mode-switch" id="modeSwitch">
           <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>FFA до 20 килов</span></button>
           <button id="modeTdm" data-mode="tdm"><i></i><b>КОМАНДНЫЙ БОЙ</b><span>спецназ против террористов</span></button>
-          <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>пистолет, нож и бомба</span></button>
+          <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>закупка, бомба и дефьюзер</span></button>
+        </div>
+        <div class="side-switch" id="sideSwitch">
+          <button type="button" data-side="ct" class="active">СПЕЦНАЗ</button>
+          <button type="button" data-side="t">ТЕРРОРИСТЫ</button>
         </div>
       </div>
       <div class="stage-bottom">
@@ -182,6 +186,26 @@
     </div>
 
     <div class="score-strip" id="scoreStrip">СЧЁТ 0 : 0</div>
+    <div class="alive-strip" id="aliveStrip">СПЕЦНАЗ: 0 · ТЕРРОРИСТЫ: 0</div>
+    <div class="team-badge team-ct" id="teamBadge">СПЕЦНАЗ</div>
+    <aside class="side-panel" id="sidePanel"></aside>
+    <div class="flash-overlay" id="flashOverlay"></div>
+    <div class="nade-bar" id="nadeBar"></div>
+    <div class="spectate-overlay hidden" id="spectateOverlay">
+      <div class="spec-card">
+        <span>НАБЛЮДЕНИЕ ЗА СОЮЗНИКОМ</span>
+        <b id="specName">СОЮЗНИК</b>
+        <p id="specInfo">здоровье 100 · стрелки ← →</p>
+        <div class="spec-btns"><button type="button" id="specPrev">← ПРЕД.</button><button type="button" id="specNext">СЛЕД. →</button></div>
+      </div>
+    </div>
+    <div class="scoreboard hidden" id="scoreboard">
+      <div class="sb-card">
+        <h3>ТАБЛО МАТЧА</h3>
+        <table><thead><tr><th>Игрок</th><th>Сторона</th><th>Убийства</th><th>Смерти</th><th>Баланс</th><th>Закуп</th></tr></thead>
+        <tbody id="scoreboardBody"></tbody></table>
+      </div>
+    </div>
 
     <div class="crosshair" id="crosshair">
       <i class="ch t"></i><i class="ch r"></i><i class="ch b"></i><i class="ch l"></i><i class="ch dot"></i>
@@ -229,13 +253,14 @@
       <div class="match-info"><b id="matchTitle">ПОБЕДА СПЕЦНАЗА</b><span id="matchText">5 : 3</span></div>
       <div class="match-actions"><button id="btnRematch" type="button">РЕВАНШ</button><button id="btnMatchLobby" type="button">В ЛОББИ</button></div>
     </div>
-    <div class="buy-hint" id="buyHint">B — МАГАЗИН · 1/2/3 — ОРУЖИЕ</div>
+    <div class="buy-hint" id="buyHint">B — МАГАЗИН · 1/2/3 — ОРУЖИЕ · 4–7 — ГРАНАТЫ · V — ОСМОТР · TAB — ТАБЛО</div>
 
     <div class="buy-menu hidden" id="buyMenu">
-      <div class="buy-card">
-        <header><div><span>МАГАЗИН В БОЮ</span><b id="buyMoney">◆ 800</b></div><button id="buyClose" type="button" aria-label="Закрыть магазин">✕</button></header>
-        <div class="buy-list" id="buyList"></div>
-        <p>B или Esc — закрыть магазин и вернуться в бой</p>
+      <div class="buy-card buy-card-wide">
+        <header><div><span>МАГАЗИН ЗАКУП · <i id="buyTeam">СПЕЦНАЗ</i></span><b id="buyMoney">$ 800</b><small id="buyEarned"></small></div><button id="buyClose" type="button" aria-label="Закрыть магазин">✕</button></header>
+        <div class="buy-columns" id="buyColumns"></div>
+        <div class="buy-bottom" id="buyBottom"></div>
+        <p>B или Esc — закрыть магазин · 1/2/3 — оружие · 4/5/6/7 — гранаты · V — осмотр · Tab — табло</p>
       </div>
     </div>
 

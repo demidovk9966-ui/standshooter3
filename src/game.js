@@ -50,6 +50,11 @@ function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
     }
     if (r.drawModelPart(key, p, mat)) drew = true;
   }
+  if (opts.extraHandsKey && opts.hands && !data.parts.some(p => p.viewOnly)) {
+    const hd = window.SS3_MODELS && window.SS3_MODELS[opts.extraHandsKey];
+    const hp = hd && hd.parts.find(p => p.viewOnly || p.name === 'hands');
+    if (hp) r.drawModelPart(opts.extraHandsKey, hp, baseRoot);
+  }
   return drew;
 }
 function knifeModelKey(k) {
@@ -141,10 +146,11 @@ function drawHero3D(r, x, y, z, yaw, opts) {
   if (wid === 'knife') {
     const k = KNIVES[opts.knife] || KNIVES.kitchen_steel;
     drawKnife3D(r, wp[0], wp[1], wp[2], yaw, k, 0, opts.anim || 0, 1);
-  } else if (wid === 'pistol') {
-    drawModel(r, 'pistol', wp[0], wp[1] + 0.02 * sc, wp[2], 0.04, yaw + Math.PI, 0, 1.02 * sc, { palette: skinPalette(skin), hands: false });
   } else {
-    drawModel(r, 'rifle', wp[0], wp[1] + 0.02 * sc, wp[2] - 0.18 * sc, 0.02, yaw + Math.PI, 0, 0.98 * sc, { palette: skinPalette(skin), hands: false });
+    const wd = WEAPONS[wid];
+    const mk = weaponModelKey(wid === 'pistol' ? 'pistol' : wid);
+    const isP = (wd && wd.cat === 'pistol') || wid === 'pistol';
+    drawModel(r, mk, wp[0], wp[1] + 0.02 * sc, wp[2] - (isP ? 0.02 : 0.18) * sc, isP ? 0.04 : 0.02, yaw + Math.PI, 0, (isP ? 1.02 : (wd && wd.viewScale || 0.92)) * sc, { palette: skinPalette(skin), hands: false });
   }
   // Тень под ногами
   r.boxRot(x, 0.015 * sc, z, S(1.05), S(0.03), S(1.05), [0.06, 0.09, 0.13], 0, yaw, 0, 0);
@@ -271,8 +277,9 @@ const Game = (() => {
   const WINS_NEEDED = 5;
   const BOMB_TIMER = 35;
   const PLANT_TIME = 3;
-  const DEFUSE_TIME = 4;
-  const DEFUSE_FAST = 2;
+  const DEFUSE_TIME = 10;
+  const DEFUSE_FAST = 4;
+  const MAX_MONEY = 16000;
   const SITE_RADIUS = 2.2;
   const DEFUSE_RADIUS = 2.6;
 
@@ -282,6 +289,10 @@ const Game = (() => {
     bots: [], remotes: new Map(), projectiles: [], tracers: [], impacts: [], popups: [], casings: [],
     round: 1, roundTime: ROUND_TIME, wins: 0, losses: 0, kills: 0, deaths: 0, shots: 0, hits: 0, headshots: 0,
     scoreCT: 0, scoreT: 0, money: 800, armor: 0, hasDefuse: false, primaryAvail: true,
+    team: 'ct', primaryId: null, secondaryId: 'usp', grenades: { he: 0, flash: 0, smoke: 0, molotov: 0 },
+    roundKills: 0, roundEarned: 0, lastRoundBonus: 0, lastRoundReason: '', roundLog: [],
+    inspectT: 0, inspectTotal: 1.25, scoreboardOpen: false, spectating: null, spectateIndex: 0,
+    bombHeld: false, plantT: 0, liveGrenades: [], smokes: [], fires: [], flashT: 0, grenadeCd: 0, fireTick: 0,
     weapon: 'rifle', buyOpen: false, bomb: null, bombSite: null, planting: null, defuseT: 0, defuseNeed: DEFUSE_TIME, defusing: false,
     flowField: null, knifeSwing: 0, matchEnded: false, roundToastTimer: 0,
     target: TARGET_ONLINE, onlineTime: 0, roundOver: false, dead: false, respawnAt: 0, deathBy: '',
@@ -300,25 +311,30 @@ const Game = (() => {
     return {
       pos: { x: sp.x, y: 0, z: sp.z }, vx: 0, vz: 0, vy: 0,
       yaw: sp.yaw || 0, pitch: 0, hp: 100, maxHp: 100,
-      ammo: WEAPONS.rifle.mag, mag: WEAPONS.rifle.mag, reserve: WEAPONS.rifle.reserve, maxReserve: WEAPONS.rifle.reserve,
-      slots: {
-        rifle: { ammo: WEAPONS.rifle.mag, reserve: WEAPONS.rifle.reserve },
-        pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve },
-        knife: { ammo: 0, reserve: 0 }
-      },
-      reload: 0, reloadTotal: WEAPONS.rifle.reload, crouch: false, onGround: true, eye: 1.62, ads: false
+      ammo: 12, mag: 12, reserve: 48, maxReserve: 48,
+      slots: { knife: { ammo: 0, reserve: 0 } },
+      reload: 0, reloadTotal: 1.2, crouch: false, onGround: true, eye: 1.62, ads: false
     };
   }
 
-  /* ---------- оружие: слоты и переключение ---------- */
+  /* ---------- команда, оружие: слоты и переключение ---------- */
+  function enemyTeam() { return state.team === 'ct' ? 't' : 'ct'; }
   function primaryWeaponId() {
-    const eq = SAVE.equippedWeapon;
-    return (WEAPONS[eq] && eq !== 'knife' && eq !== 'pistol') ? eq : 'rifle';
+    if (state.mode === 'online') return 'rifle';
+    return state.primaryId && WEAPONS[state.primaryId] ? state.primaryId : null;
+  }
+  function secondaryWeaponId() {
+    if (state.mode === 'online') return 'pistol';
+    if (state.secondaryId && WEAPONS[state.secondaryId]) return state.secondaryId;
+    return teamDefaultPistol(state.team);
   }
   function weaponAvailable(id) {
     if (!WEAPONS[id]) return false;
-    if (state.mode === 'online') return id === 'rifle';
-    if (id === 'pistol' || id === 'knife') return true;
+    if (state.mode === 'online') return id === 'rifle' || id === 'pistol' || id === 'knife';
+    if (id === 'knife') return true;
+    if (id === 'rifle') return id === primaryWeaponId();
+    if (id === 'pistol') return id === secondaryWeaponId();
+    if (WEAPONS[id].cat === 'pistol') return id === secondaryWeaponId();
     return id === primaryWeaponId() && !!state.primaryAvail;
   }
   function storeSlot(p) {
@@ -340,12 +356,15 @@ const Game = (() => {
       p.ammo = sl.ammo; p.reserve = sl.reserve;
     }
     p.mag = w.mag; p.reloadTotal = w.reload || 1; p.reload = 0;
-    state.muzzleFlash = 0; state.knifeSwing = 0;
+    p.maxReserve = w.reserve;
+    state.muzzleFlash = 0; state.knifeSwing = 0; state.inspectT = 0;
     state.ads = false; state.adsTouch = false;
     const ta = $('#tAds'); if (ta) ta.classList.remove('ads-on');
   }
   function selectWeapon(id, silent) {
     const p = state.player; if (!p) return false;
+    if (id === 'pistol') id = secondaryWeaponId();
+    if (id === 'rifle') id = primaryWeaponId() || 'rifle';
     if (!weaponAvailable(id)) return false;
     if (state.weapon === id) { const w = WEAPONS[id]; p.mag = w.mag; p.reloadTotal = w.reload || 1; return true; }
     equipWeapon(id);
@@ -357,22 +376,19 @@ const Game = (() => {
     if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead) return;
     let id = null;
     if (n === 1) id = primaryWeaponId();
-    else if (n === 2) id = 'pistol';
+    else if (n === 2) id = secondaryWeaponId();
     else if (n === 3) id = 'knife';
-    if (id) selectWeapon(id, false);
+    if (id && WEAPONS[id]) selectWeapon(id, false);
   }
   function initPlayerLoadout(p) {
+    const sec = secondaryWeaponId();
     const prim = primaryWeaponId();
-    p.slots = {
-      rifle: { ammo: WEAPONS.rifle.mag, reserve: WEAPONS.rifle.reserve },
-      pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve },
-      knife: { ammo: 0, reserve: 0 }
-    };
-    if (prim !== 'rifle' && WEAPONS[prim]) p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
-    const start = (state.mode === 'bomb' || !state.primaryAvail) ? 'pistol' : prim;
-    const id = WEAPONS[start] ? start : 'pistol';
+    p.slots = { knife: { ammo: 0, reserve: 0 } };
+    if (prim && WEAPONS[prim]) p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
+    if (sec && WEAPONS[sec]) p.slots[sec] = { ammo: WEAPONS[sec].mag, reserve: WEAPONS[sec].reserve };
+    const start = (prim && state.primaryAvail && WEAPONS[prim]) ? prim : (WEAPONS[sec] ? sec : 'knife');
     state.weapon = '';
-    equipWeapon(id);
+    equipWeapon(start);
     p.reload = 0;
   }
 
@@ -395,13 +411,19 @@ const Game = (() => {
   const BOT_SKINS = ['blood', 'hunter', 'frost', 'void', 'neon'];
 
   function makeBot(id, team, x, z, lookX, lookZ, idx) {
-    const name = team === 'ct' ? 'СПЕЦНАЗ-01' : 'ТЕРРОРИСТ-0' + (idx + 1);
+    const prefix = team === 'ct' ? 'СПЕЦНАЗ-0' : 'ТЕРРОРИСТ-0';
+    const name = prefix + (idx + 1);
+    const weapons = team === 'ct' ? ['m4a4', 'm4a1', 'mp5', 'awp', 'm16'] : ['ak12', 'galil', 'mp5', 'awp', 'val'];
     return {
       id, name, team, x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(lookX - x, lookZ - z),
       hp: 100, maxHp: 100, alive: true, deadT: 0, hitFlash: 0,
       fireCd: rnd(0.8, 1.7), react: rnd(0.3, 0.8), strafe: Math.random() < 0.5 ? 1 : -1,
       speed: 2.4 + Math.random() * 1.1, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
       skin: team === 'ct' ? 'neon' : BOT_SKINS[idx % BOT_SKINS.length],
+      weapon: weapons[(idx + id) % weapons.length],
+      kills: 0, deaths: 0, money: 800 + idx * 450,
+      armor: (id % 2) * 50, bought: ['', 'броня', 'броня · дым', 'броня · флеш'][id % 4],
+      stun: 0, defuseT: 0,
       bomb: false, plantT: 0, planting: false
     };
   }
@@ -411,27 +433,26 @@ const Game = (() => {
     const pts = botSpawnPoints(map);
     const far = pts.slice().sort((a, b) =>
       Math.hypot(b.x - p.pos.x, b.z - p.pos.z) - Math.hypot(a.x - p.pos.x, a.z - p.pos.z));
+    const near = pts.slice().sort((a, b) =>
+      Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z));
     const bots = [];
-    const tCount = 3;
-    for (let i = 0; i < tCount; i++) {
+    const foe = enemyTeam();
+    for (let i = 0; i < 3; i++) {
       const sp = far[(i + 1) % far.length];
       let x = sp.x + rnd(-0.8, 0.8), z = sp.z + rnd(-0.8, 0.8);
       if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
-      bots.push(makeBot(bots.length, 't', x, z, p.pos.x, p.pos.z, i));
+      bots.push(makeBot(bots.length, foe, x, z, p.pos.x, p.pos.z, i));
     }
-    if (mode === 'tdm') {
-      const near = pts.slice().sort((a, b) =>
-        Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z));
-      const sp = near[1] || near[0];
-      let x = sp.x, z = sp.z;
-      if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
-      bots.push(makeBot(bots.length, 'ct', x, z, p.pos.x, p.pos.z, 0));
-    }
+    const sp = near[1] || near[0];
+    let x = sp.x, z = sp.z;
+    if (!validSpot(map, x, z, 0.45)) { x = sp.x; z = sp.z; }
+    bots.push(makeBot(bots.length, state.team, x, z, p.pos.x, p.pos.z, 3));
     return bots;
   }
 
   function reassignBomb() {
     if (state.mode !== 'bomb' || state.bomb) return;
+    if (state.team === 't' && state.bombHeld && !state.dead) return;
     const ts = state.bots.filter(b => b.alive && b.team === 't');
     if (!ts.length) return;
     const site = state.bombSite || { x: 0, z: 0 };
@@ -585,6 +606,13 @@ const Game = (() => {
     state.map = buildMap(mapId);
     state.mode = opts.mode === 'online' ? 'online' : (opts.mode === 'bomb' ? 'bomb' : 'tdm');
     state.gameMode = state.mode;
+    state.team = state.mode === 'online' ? 'ct' : (SAVE.side === 't' ? 't' : 'ct');
+    state.primaryId = state.mode === 'online' ? 'rifle' : null;
+    state.secondaryId = state.mode === 'online' ? 'pistol' : teamDefaultPistol(state.team);
+    state.grenades = { he: 0, flash: 0, smoke: 0, molotov: 0 };
+    state.roundKills = 0; state.roundEarned = 0; state.lastRoundBonus = 0; state.lastRoundReason = ''; state.roundLog = [];
+    state.inspectT = 0; state.inspectTotal = 1.25; state.scoreboardOpen = false; state.spectating = null; state.spectateIndex = 0;
+    state.bombHeld = false; state.plantT = 0; state.liveGrenades = []; state.smokes = []; state.fires = []; state.flashT = 0; state.grenadeCd = 0;
     renderer.setLook(state.map.meta);
     state.player = makePlayer(state.map);
     state.bots = []; state.remotes.clear();
@@ -592,8 +620,8 @@ const Game = (() => {
     state.active = true; state.paused = false; state.over = false; state.phase = 'fight';
     state.round = 1; state.roundTime = ROUND_TIME; state.wins = 0; state.losses = 0;
     state.scoreCT = 0; state.scoreT = 0; state.money = 800; state.armor = 0; state.hasDefuse = false;
-    state.primaryAvail = state.mode !== 'bomb';
-    state.weapon = 'rifle'; state.buyOpen = false; state.bomb = null; state.planting = null;
+    state.primaryAvail = state.mode === 'online';
+    state.weapon = state.mode === 'online' ? 'rifle' : secondaryWeaponId(); state.buyOpen = false; state.bomb = null; state.planting = null;
     state.defuseT = 0; state.defuseNeed = DEFUSE_TIME; state.defusing = false;
     state.flowField = null; state.knifeSwing = 0; state.matchEnded = false;
     state.bombSite = state.mode === 'bomb' ? pickBombSite(state.map) : null;
@@ -609,6 +637,8 @@ const Game = (() => {
     state.pointerLocked = document.pointerLockElement === worldCv;
     state.lastT = performance.now();
     state.vpCache = null;
+    const spEl = $('#scoreboard'); if (spEl) spEl.classList.add('hidden');
+    const specEl = $('#spectateOverlay'); if (specEl) specEl.classList.add('hidden');
 
     $('#killfeed').innerHTML = '';
     $('#reloadHint').textContent = '';
@@ -643,13 +673,14 @@ const Game = (() => {
     if (!p || !map) return;
     state.phase = 'fight';
     state.roundTime = ROUND_TIME;
-    state.bomb = null; state.planting = null; state.defuseT = 0; state.defusing = false;
+    state.bomb = null; state.planting = null; state.defuseT = 0; state.defusing = false; state.bombHeld = false; state.plantT = 0;
     state.defuseNeed = state.hasDefuse ? DEFUSE_FAST : DEFUSE_TIME;
-    state.armor = 0;
-    state.dead = false; state.deathBy = ''; state.respawnAt = 0;
+    state.dead = false; state.deathBy = ''; state.respawnAt = 0; state.spectating = null; state.spectateIndex = 0;
     state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
     state.recoil = 0; state.recoilYaw = 0; state.kick = 0; state.shake = 0; state.damageFlash = 0;
     state.hitMarker = 0; state.hitKill = 0; state.muzzleFlash = 0; state.fireCd = 0; state.knifeSwing = 0;
+    state.inspectT = 0; state.roundKills = 0; state.roundEarned = 0; state.flashT = 0; state.grenadeCd = 0;
+    state.liveGrenades = []; state.smokes = []; state.fires = [];
     state.projectiles = []; state.tracers = []; state.impacts = []; state.popups = []; state.casings = [];
     const sp = map.spawns[0] || { x: 0, z: 16, yaw: 0 };
     p.pos.x = sp.x; p.pos.z = sp.z; p.pos.y = 0; p.vx = 0; p.vz = 0; p.vy = 0;
@@ -660,12 +691,15 @@ const Game = (() => {
     if (state.mode === 'bomb') {
       if (!state.bombSite) state.bombSite = pickBombSite(map);
       state.flowField = buildFlowField(map, state.bombSite.x, state.bombSite.z);
-      const ts = state.bots.filter(b => b.team === 't');
-      if (ts.length) { ts[0].bomb = true; ts[0].plantT = 0; }
+      if (state.team === 't') state.bombHeld = true;
+      else {
+        const ts = state.bots.filter(b => b.team === 't');
+        if (ts.length) { ts[0].bomb = true; ts[0].plantT = 0; }
+      }
     }
     const sub = state.mode === 'bomb'
-      ? 'заложите бомбу или устраните террористов'
-      : 'уничтожьте террористов · ' + WINS_NEEDED + ' побед';
+      ? (state.team === 't' ? 'заложите бомбу на точке или устраните спецназ (E — закладка)' : 'защитите точку и разминируйте бомбу (E — разминирование)')
+      : 'уничтожьте противников · ' + WINS_NEEDED + ' побед';
     showRoundToast('РАУНД ' + state.round, sub, 2200);
     Sound.roundStart();
     updateHudDom();
@@ -1055,7 +1089,7 @@ const Game = (() => {
     const eye = [p.pos.x, p.pos.y + p.eye, p.pos.z];
     let best = null, bestD = 1e9, headHit = false;
     for (const b of state.bots) {
-      if (!b.alive || b.team === 'ct') continue;
+      if (!b.alive || b.team === state.team) continue;
       const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z);
       if (d > w.range + 0.35) continue;
       const toChest = [b.x - eye[0], 1.0 - eye[1], b.z - eye[2]];
@@ -1086,6 +1120,7 @@ const Game = (() => {
     if (state.mode === 'online' && (state.dead || state.roundOver)) return;
     if (state.mode !== 'online' && state.dead) return;
     if (state.fireCd > 0 || p.reload > 0) return;
+    state.inspectT = 0;
     const w = WEAPONS[state.weapon] || WEAPONS.rifle;
     if (w.knife) { knifeAttack(); return; }
     if (p.ammo <= 0) {
@@ -1114,10 +1149,19 @@ const Game = (() => {
     const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
     const eye = [p.pos.x, p.pos.y + p.eye, p.pos.z];
 
-    state.projectiles.push({
-      x: eye[0], y: eye[1], z: eye[2], dx, dy, dz, speed: w.speed || 220, traveled: 0, maxDist: w.range || 175,
-      age: 0, owner: 'local', dmg: w.damage, headDmg: w.head, weapon: w.id
-    });
+    const pellets = Math.max(1, w.pellets || 1);
+    for (let pi = 0; pi < pellets; pi++) {
+      let pdx = dx, pdy = dy, pdz = dz;
+      if (pellets > 1) {
+        const sx = rnd(-1, 1) * (w.spread || 0.01) * 1.4, sy = rnd(-1, 1) * (w.spread || 0.01) * 0.9;
+        pdx += sx; pdy += sy;
+        const pl = Math.hypot(pdx, pdy, pdz) || 1; pdx /= pl; pdy /= pl; pdz /= pl;
+      }
+      state.projectiles.push({
+        x: eye[0], y: eye[1], z: eye[2], dx: pdx, dy: pdy, dz: pdz, speed: w.speed || 220, traveled: 0, maxDist: w.range || 175,
+        age: 0, owner: 'local', dmg: pellets > 1 ? (w.damage || 16) : (w.damage || 32), headDmg: pellets > 1 ? (w.head || 24) : (w.head || 100), weapon: w.id
+      });
+    }
     if (state.mode === 'online' && Net.status === 'online') {
       sendNetInput();
       Net.send({ t: 'shoot', dir: [+dx.toFixed(5), +dy.toFixed(5), +dz.toFixed(5)] });
@@ -1139,10 +1183,14 @@ const Game = (() => {
     b.hp -= dmg; b.hitFlash = 0.2;
     addPopup([b.x, 2.0, b.z], '-' + Math.round(dmg) + (head ? ' ХЕДШОТ' : ''), head ? 'head' : 'dmg');
     if (b.hp <= 0) {
-      b.hp = 0; b.alive = false; b.deadT = 0; b.plantT = 0; b.planting = false;
+      b.hp = 0; b.alive = false; b.deadT = 0; b.plantT = 0; b.planting = false; b.deaths = (b.deaths || 0) + 1;
       if (byPlayer) {
         state.kills++;
-        if (state.mode !== 'online') state.money += 300;
+        if (state.mode !== 'online') {
+          state.roundKills = (state.roundKills || 0) + 1;
+          state.money = Math.min(MAX_MONEY, state.money + 300);
+          state.roundEarned = (state.roundEarned || 0) + 300;
+        }
         state.hitKill = 0.38; Sound.kill();
         feed('ВЫ → <b>' + esc(b.name) + '</b>' + (head ? ' · ХЕДШОТ' : ''), false);
       } else {
@@ -1173,39 +1221,33 @@ const Game = (() => {
 
   function onPlayerDeath() {
     const p = state.player; if (!p) return;
-    state.dead = true; state.deathBy = 'Террорист';
-    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
+    state.dead = true; state.deathBy = 'Противник';
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.inspectT = 0;
     p.hp = 0; state.damageFlash = 1; state.shake = 1;
+    if (state.mode === 'bomb' && state.team === 't' && state.bombHeld) { state.bombHeld = false; reassignBomb(); }
     Sound.lose();
-    if (state.mode === 'bomb') {
-      if (state.bomb && state.bomb.planted) {
-        showRoundToast('ВЫ УСТРАНЕНЫ', 'БОМБА ПРОДОЛЖАЕТ ТИКАТЬ', 1800);
-      } else {
-        endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
-      }
-      return;
-    }
-    const ctAlive = state.bots.some(b => b.team === 'ct' && b.alive);
-    if (!ctAlive) endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
-    else showRoundToast('ВЫ УСТРАНЕНЫ', 'СОЮЗНИК ПРОДОЛЖАЕТ БОЙ', 1800);
+    state.spectateIndex = 0; state.spectating = null;
+    const allies = state.bots.filter(b => b.team === state.team && b.alive);
+    if (allies.length) showRoundToast('ВЫ УСТРАНЕНЫ', 'НАБЛЮДЕНИЕ · СТРЕЛКИ ← →', 2000);
   }
 
   /* ---------- бомба и раунды ---------- */
   function plantBomb(x, z) {
     if (state.bomb) return;
     state.bomb = { planted: true, x, z, timer: BOMB_TIMER, defuse: 0 };
-    state.planting = null;
+    state.planting = null; state.plantT = 0; state.bombHeld = false;
     state.defuseT = 0; state.defusing = false;
     for (const b of state.bots) { if (b.team === 't') { b.plantT = 0; b.bomb = false; b.planting = false; } }
-    showRoundToast('БОМБА ЗАЛОЖЕНА', 'РАЗМИНИРУЙТЕ ЗА ' + BOMB_TIMER + ' С · УДЕРЖИВАЙТЕ E', 2200);
+    const tTeam = state.team === 't';
+    showRoundToast('БОМБА ЗАЛОЖЕНА', tTeam ? 'ЗАЩИЩАЙТЕ БОМБУ ДО ВЗРЫВА' : 'РАЗМИНИРУЙТЕ ЗА ' + BOMB_TIMER + ' С · УДЕРЖИВАЙТЕ E', 2200);
     Sound.roundStart();
-    feed('<b>БОМБА ЗАЛОЖЕНА</b> — подойдите и удерживайте E для разминирования', true);
+    feed(tTeam ? '<b>БОМБА ЗАЛОЖЕНА</b> — защищайте её до взрыва' : '<b>БОМБА ЗАЛОЖЕНА</b> — подойдите и удерживайте E для разминирования', !tTeam);
   }
 
   function updateDefuse(dt) {
     const p = state.player; if (!p) return;
     const b = state.bomb;
-    if (!b || !b.planted || state.phase !== 'fight' || state.dead) {
+    if (!b || !b.planted || state.phase !== 'fight' || state.dead || state.team !== 'ct') {
       state.defuseT = 0; state.defusing = false; return;
     }
     const need = state.hasDefuse ? DEFUSE_FAST : DEFUSE_TIME;
@@ -1223,10 +1265,16 @@ const Game = (() => {
     }
   }
 
+  function teamAliveCount(team) {
+    let n = (state.team === team && !state.dead) ? 1 : 0;
+    for (const b of state.bots) if (b.alive && b.team === team) n++;
+    return n;
+  }
+
   function checkRoundEnd() {
     if (state.mode === 'online' || state.phase !== 'fight' || state.over) return;
-    const tAlive = state.bots.filter(b => b.team === 't' && b.alive).length;
-    const ctAlive = state.bots.filter(b => b.team === 'ct' && b.alive).length;
+    const tAlive = teamAliveCount('t');
+    const ctAlive = teamAliveCount('ct');
     const bomb = state.bomb;
     if (state.mode === 'bomb') {
       if (bomb && bomb.planted) {
@@ -1234,11 +1282,11 @@ const Game = (() => {
         return;
       }
       if (tAlive === 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ'); return; }
-      if (state.dead) { endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ'); return; }
+      if (ctAlive === 0) { endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ'); return; }
       if (state.roundTime <= 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ ПО ВРЕМЕНИ'); return; }
     } else {
       if (tAlive === 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ'); return; }
-      if (state.dead && ctAlive === 0) { endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ'); return; }
+      if (ctAlive === 0) { endRound('t', 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ'); return; }
       if (state.roundTime <= 0) { endRound('ct', 'СПЕЦНАЗ ПОБЕЖДАЕТ ПО ВРЕМЕНИ'); return; }
     }
   }
@@ -1246,15 +1294,22 @@ const Game = (() => {
   function endRound(winner, reason) {
     if (state.mode === 'online' || state.phase !== 'fight' || state.over) return;
     state.phase = 'inter';
-    state.mouseDown = false; state.ads = false; state.adsTouch = false;
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.scoreboardOpen = false;
     state.defusing = false; state.defuseT = 0; state.planting = null;
     if (winner === 'ct') state.scoreCT++; else state.scoreT++;
-    state.money += 2000;
-    const title = 'РАУНД ' + state.round;
-    const txt = reason || (winner === 'ct' ? 'СПЕЦНАЗ ПОБЕЖДАЕТ' : 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ');
-    showRoundToast(title, txt, 2200);
-    if (winner === 'ct') Sound.roundWin(); else Sound.lose();
-    feed('<b>' + (winner === 'ct' ? 'СПЕЦНАЗ' : 'ТЕРРОРИСТЫ') + '</b> побеждают раунд', winner !== 'ct');
+    const byTime = /ВРЕМЕНИ/i.test(reason || '') || (state.roundTime <= 0 && !(state.bomb && state.bomb.planted));
+    const bonus = (byTime && state.roundKills === 0) ? 0 : ROUND_INCOME;
+    state.money = Math.min(MAX_MONEY, state.money + bonus);
+    state.roundEarned += bonus;
+    state.lastRoundBonus = bonus;
+    state.lastRoundReason = reason || '';
+    state.roundLog.push({ round: state.round, bonus, kills: state.roundKills, earned: state.roundEarned, reason: state.lastRoundReason });
+    feed('РАУНД ' + state.round + ': <b>' + (bonus ? '+$' + bonus : '$0') + '</b> за раунд · киллы +$' + Math.max(0, state.roundEarned - bonus), false);
+    const title = 'РАУНД ' + state.round + ' · ' + (TEAM_INFO[winner] || TEAM_INFO.ct).name;
+    const txt = (reason || (winner === 'ct' ? 'СПЕЦНАЗ ПОБЕЖДАЕТ' : 'ТЕРРОРИСТЫ ПОБЕЖДАЮТ')) + ' · ' + (bonus ? '+$' + bonus : 'без награды');
+    showRoundToast(title, txt, 2400);
+    if (winner === state.team) Sound.roundWin(); else Sound.lose();
+    feed('<b>' + (winner === 'ct' ? 'СПЕЦНАЗ' : 'ТЕРРОРИСТЫ') + '</b> побеждают раунд', winner !== state.team);
     if (state.scoreCT >= WINS_NEEDED || state.scoreT >= WINS_NEEDED) {
       finishMatch();
       return;
@@ -1277,7 +1332,8 @@ const Game = (() => {
     state.wantUnlock = true;
     try { if (document.pointerLockElement === worldCv) document.exitPointerLock(); } catch (e) {}
     state.pointerLocked = false;
-    const won = state.scoreCT > state.scoreT;
+    const ctWon = state.scoreCT > state.scoreT;
+    const won = (state.team === 'ct') === ctWon;
     const acc = state.shots ? Math.round(state.hits / state.shots * 100) : 0;
     const baseCoins = state.kills * 10 + state.scoreCT * 60 + (won ? 150 : 40);
     const coins = coinBonus(baseCoins);
@@ -1294,7 +1350,7 @@ const Game = (() => {
     if (won) Sound.roundWin(); else Sound.lose();
     const mt = $('#matchToast'); if (mt) mt.classList.remove('hidden');
     const mtitle = $('#matchTitle');
-    if (mtitle) mtitle.textContent = won ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА ТЕРРОРИСТОВ';
+    if (mtitle) mtitle.textContent = ctWon ? 'ПОБЕДА СПЕЦНАЗА' : 'ПОБЕДА ТЕРРОРИСТОВ';
     const mtext = $('#matchText');
     if (mtext) {
       mtext.textContent = 'СЧЁТ ' + state.scoreCT + ' : ' + state.scoreT + ' · УБИТО: ' + state.kills + ' · ТОЧНОСТЬ: ' + acc + '% · +' + coins + ' ◆ серебра · +' + gainedXp + ' XP';
@@ -1322,7 +1378,11 @@ const Game = (() => {
     state.defuseT = 0; state.defusing = false; state.dead = false; state.flowField = null;
     state.scoreCT = 0; state.scoreT = 0; state.money = 0; state.armor = 0; state.hasDefuse = false;
     state.kills = 0; state.deaths = 0; state.shots = 0; state.hits = 0; state.headshots = 0;
-    state.weapon = 'rifle'; state.knifeSwing = 0;
+    state.weapon = 'rifle'; state.knifeSwing = 0; state.inspectT = 0; state.scoreboardOpen = false; state.spectating = null;
+    state.liveGrenades = []; state.smokes = []; state.fires = []; state.flashT = 0;
+    const spEl = $('#scoreboard'); if (spEl) spEl.classList.add('hidden');
+    const specEl = $('#spectateOverlay'); if (specEl) specEl.classList.add('hidden');
+    const flEl = $('#flashOverlay'); if (flEl) flEl.style.opacity = '0';
     state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.touchMove = { x: 0, y: 0 }; state.touchCrouch = false;
     state.wantUnlock = true;
     if (document.pointerLockElement === worldCv) { try { document.exitPointerLock(); } catch (e) {} }
@@ -1377,7 +1437,7 @@ const Game = (() => {
 
     /* прицеливание */
     const curW = WEAPONS[state.weapon] || WEAPONS.rifle;
-    const wantAds = alive && !state.roundOver && (state.ads || state.adsTouch) && p.reload <= 0 && !curW.knife;
+    const wantAds = alive && !state.roundOver && (state.ads || state.adsTouch) && p.reload <= 0 && !curW.knife && state.inspectT <= 0;
     p.ads = wantAds;
     state.adsT = lerp(state.adsT, wantAds ? 1 : 0, Math.min(1, dt * 13));
 
@@ -1443,6 +1503,10 @@ const Game = (() => {
     state.shake = Math.max(0, state.shake - dt * 3.2);
     state.damageFlash = Math.max(0, state.damageFlash - dt * 1.7);
     state.knifeSwing = Math.max(0, state.knifeSwing - dt);
+    state.inspectT = Math.max(0, state.inspectT - dt);
+    state.grenadeCd = Math.max(0, state.grenadeCd - dt);
+    state.flashT = Math.max(0, state.flashT - dt);
+    updateGrenades(dt);
 
     if (state.mouseDown && alive && !state.roundOver && state.fireCd <= 0 && p.reload <= 0) {
       if (onlineMode || state.phase === 'fight') fire();
@@ -1470,6 +1534,14 @@ const Game = (() => {
     }
 
     if (!onlineMode) {
+      if (state.phase === 'fight' && state.mode === 'bomb' && state.team === 't' && state.bombHeld && !state.dead && state.bombSite) {
+        const dSite = Math.hypot(p.pos.x - state.bombSite.x, p.pos.z - state.bombSite.z);
+        if (dSite <= SITE_RADIUS && k.KeyE && !state.buyOpen) {
+          state.plantT += dt;
+          state.planting = { x: p.pos.x, z: p.pos.z, t: state.plantT, total: PLANT_TIME };
+          if (state.plantT >= PLANT_TIME) { plantBomb(p.pos.x, p.pos.z); }
+        } else { state.plantT = 0; }
+      }
       if (state.phase === 'fight') updateBots(dt);
       if (state.phase === 'fight' && !state.over) {
         updateDefuse(dt);
@@ -1498,7 +1570,7 @@ const Game = (() => {
         if (tw < step + 0.03) bestT = tw;
         if (state.mode !== 'online') {
           for (const bot of state.bots) {
-            if (!bot.alive || bot.team === 'ct') continue;
+            if (!bot.alive || bot.team === state.team) continue;
             const th = raySphere(o, d, [bot.x, 1.67, bot.z], 0.27);
             const tb = rayAABB(o, d, [bot.x - 0.42, 0.02, bot.z - 0.42], [bot.x + 0.42, 1.52, bot.z + 0.42]);
             if (th != null && th <= step + 0.02 && (bestT == null || th < bestT)) { bestT = th; hitBot = bot; head = true; }
@@ -1558,12 +1630,8 @@ const Game = (() => {
         best = { kind, bot: botRef, x: tx, y: ty, z: tz, dist: d2, los };
       }
     };
-    if (b.team === 't') {
-      if (playerAlive) consider(p.pos.x, p.pos.y + p.eye - 0.1, p.pos.z, 'player', null);
-      for (const a of state.bots) if (a.alive && a.team === 'ct') consider(a.x, 1.3, a.z, 'bot', a);
-    } else {
-      for (const e of state.bots) if (e.alive && e.team === 't') consider(e.x, 1.3, e.z, 'bot', e);
-    }
+    if (b.team !== state.team && playerAlive) consider(p.pos.x, p.pos.y + p.eye - 0.1, p.pos.z, 'player', null);
+    for (const a of state.bots) if (a.alive && a.team !== b.team) consider(a.x, 1.3, a.z, 'bot', a);
     return best;
   }
 
@@ -1710,6 +1778,90 @@ const Game = (() => {
     ch.classList.toggle('no-dot', !c.dot);
   }
 
+  function loadoutTextFor(team, weaponId, armor, hasDefuse, nades, fallback) {
+    if (fallback) return fallback;
+    const arr = [];
+    if (weaponId && WEAPONS[weaponId]) arr.push(WEAPONS[weaponId].short);
+    if (armor > 0) arr.push('броня');
+    if (hasDefuse) arr.push('дефьюзер');
+    for (const g of GRENADE_ORDER) { const c = nades && nades[g] || 0; if (c > 0) arr.push(GRENADES[g].short + '×' + c); }
+    return arr.join(' · ') || 'нож';
+  }
+  function renderScoreboardRows() {
+    const rows = [];
+    if (state.mode === 'online') {
+      rows.push({ name: SAVE.name || 'Вы', team: 'ct', kills: state.kills, deaths: state.deaths, money: state.money || 0, loadout: loadoutTextFor('ct', state.weapon, 0, false, state.grenades, '') , me: true });
+      for (const rp of state.remotes.values()) rows.push({ name: rp.name, team: 'ct', kills: rp.kills || 0, deaths: rp.deaths || 0, money: 0, loadout: 'в сети', me: false });
+    } else {
+      rows.push({ name: SAVE.name || 'Вы', team: state.team, kills: state.kills, deaths: state.deaths, money: Math.round(state.money || 0), loadout: loadoutTextFor(state.team, state.weapon, state.armor, state.hasDefuse, state.grenades, ''), me: true });
+      for (const b of state.bots) rows.push({ name: b.name, team: b.team, kills: b.kills || 0, deaths: b.deaths || 0, money: b.money || 0, loadout: loadoutTextFor(b.team, b.weapon, b.armor || 0, false, null, b.bought || ''), me: false, dead: !b.alive });
+    }
+    rows.sort((a, b) => (a.team === b.team ? b.kills - a.kills : (a.team === 'ct' ? -1 : 1)));
+    return rows.map(r => '<tr class="' + (r.me ? 'me ' : '') + (r.dead ? 'dead ' : '') + 'team-' + r.team + '"><td>' + esc(r.name) + '</td><td>' + (TEAM_INFO[r.team] || TEAM_INFO.ct).short + '</td><td>' + r.kills + '</td><td>' + r.deaths + '</td><td>' + (state.mode === 'online' ? '—' : '$' + r.money) + '</td><td>' + esc(r.loadout) + '</td></tr>').join('');
+  }
+  function updateCombatUi() {
+    const online = state.mode === 'online';
+    const ctAlive = online ? Array.from(state.remotes.values()).filter(r => r.alive).length + (state.dead ? 0 : 1) : teamAliveCount('ct');
+    const tAlive = online ? 0 : teamAliveCount('t');
+    const total = online ? state.remotes.size + 1 : state.bots.length + 1;
+    const aliveEl = $('#aliveStrip');
+    if (aliveEl) aliveEl.innerHTML = online ? ('ИГРОКОВ В БОЮ: <b>' + ctAlive + '/' + total + '</b>') : ('СПЕЦНАЗ: <b>' + ctAlive + '</b> · ТЕРРОРИСТЫ: <b>' + tAlive + '</b> · ВСЕГО: <b>' + total + '</b>');
+    const teamBadge = $('#teamBadge'); if (teamBadge) { teamBadge.textContent = (TEAM_INFO[state.team] || TEAM_INFO.ct).name; teamBadge.className = 'team-badge team-' + state.team; }
+    const nadeEl = $('#nadeBar');
+    if (nadeEl) {
+      nadeEl.innerHTML = GRENADE_ORDER.map(id => {
+        const g = GRENADES[id], c = state.grenades[id] || 0;
+        return '<span class="nade-chip' + (c ? '' : ' empty') + '"><kbd>' + g.key + '</kbd> ' + esc(g.short) + (c ? ' ×' + c : '') + '</span>';
+      }).join('');
+    }
+    const fl = $('#flashOverlay'); if (fl) fl.style.opacity = String(clamp(state.flashT / 2.2, 0, 1));
+    // боковая панель: игроки, закуп, баланс и заработок
+    const panel = $('#sidePanel');
+    if (panel) {
+      const rowHtml = (name, team, kills, deaths, money, loadout, me, dead) =>
+        '<div class="sp-row' + (me ? ' me' : '') + (dead ? ' dead' : '') + ' team-' + team + '"><i class="sp-dot"></i><span class="sp-name">' + esc(name) + '</span><span class="sp-kd">' + kills + '/' + deaths + '</span><span class="sp-money">' + (online ? '' : '$' + money) + '</span><small class="sp-load">' + esc(loadout) + '</small></div>';
+      let rows = '';
+      rows += rowHtml(SAVE.name || 'Вы', state.team, state.kills, state.deaths, Math.round(state.money || 0), loadoutTextFor(state.team, state.weapon, state.armor, state.hasDefuse, state.grenades, ''), true, state.dead);
+      if (online) {
+        for (const rp of state.remotes.values()) rows += rowHtml(rp.name, 'ct', rp.kills || 0, rp.deaths || 0, 0, 'в сети', false, !rp.alive);
+      } else {
+        for (const b of state.bots) rows += rowHtml(b.name, b.team, b.kills || 0, b.deaths || 0, b.money || 0, loadoutTextFor(b.team, b.weapon, b.armor || 0, false, null, b.bought || ''), false, !b.alive);
+      }
+      const last = state.roundLog && state.roundLog.length ? state.roundLog[state.roundLog.length - 1] : null;
+      const html = '<div class="sp-head"><b>СОСТАВ И ЗАКУП</b><span>' + (TEAM_INFO[state.team] || TEAM_INFO.ct).short + '</span></div>' +
+        '<div class="sp-list">' + rows + '</div>' +
+        '<div class="sp-foot"><div><span>БАЛАНС</span><b>$' + Math.max(0, Math.round(state.money || 0)) + '</b></div>' +
+        '<div><span>ЗА РАУНД</span><b>+' + (state.roundEarned || 0) + '$</b></div>' +
+        '<div><span>' + (last ? 'ИТОГ РАУНДА ' + last.round : 'ДОХОД') + '</span><b>' + (last ? (last.bonus ? '+$' + last.bonus : '$0') + ' · киллы +$' + Math.max(0, last.earned - last.bonus) : '+' + ROUND_INCOME + '$') + '</b></div></div>';
+      if (state._panelHtml !== html) { state._panelHtml = html; panel.innerHTML = html; }
+    }
+    const sb = $('#scoreboard');
+    if (sb) {
+      if (state.scoreboardOpen) {
+        sb.classList.remove('hidden');
+        const body = $('#scoreboardBody'); if (body) body.innerHTML = renderScoreboardRows();
+      } else sb.classList.add('hidden');
+    }
+    const spec = getSpectateTarget();
+    const specEl = $('#spectateOverlay');
+    if (specEl) {
+      if (spec) {
+        specEl.classList.remove('hidden');
+        const nm = $('#specName'); if (nm) nm.textContent = spec.name;
+        const info = $('#specInfo'); if (info) info.textContent = 'здоровье ' + Math.max(0, Math.round(spec.hp)) + ' · союзников живо: ' + aliveAllies().length + ' · стрелки ← →';
+      } else specEl.classList.add('hidden');
+    }
+    const dOverlay = $('#deathOverlay');
+    if (dOverlay) {
+      if (online && state.dead) dOverlay.classList.remove('hidden');
+      else if (!online && state.dead && !spec) {
+        dOverlay.classList.remove('hidden');
+        const by = $('#deathBy'); if (by) by.textContent = state.deathBy || 'Противник';
+        const rt = $('#respawnTimer'); if (rt && rt.parentElement) rt.parentElement.textContent = 'Раунд завершается…';
+      } else dOverlay.classList.add('hidden');
+    }
+  }
+
   function updateHudDom() {
     const p = state.player; if (!p) return;
     const online = state.mode === 'online';
@@ -1727,8 +1879,8 @@ const Game = (() => {
     } else {
       $('#roundLabel').textContent = 'РАУНД';
       $('#roundNum').textContent = state.round;
-      $('#enemyLabel').textContent = 'ВРАГИ';
-      const enemies = state.bots.filter(b => b.team === 't');
+      $('#enemyLabel').textContent = 'ПРОТИВНИКИ';
+      const enemies = state.bots.filter(b => b.team === enemyTeam());
       $('#enemiesLeft').textContent = enemies.filter(b => b.alive).length;
       if (state.mode === 'bomb' && state.bomb && state.bomb.planted) {
         $('#timerBox').textContent = fmtTime(state.bomb.timer);
@@ -1737,7 +1889,7 @@ const Game = (() => {
         $('#timerBox').textContent = fmtTime(state.roundTime);
         $('#timerBox').classList.toggle('low', state.phase === 'fight' && state.roundTime < 15);
       }
-      $('#scoreStrip').textContent = 'СПЕЦНАЗ ' + state.scoreCT + ' : ' + state.scoreT + ' ТЕРРОРИСТЫ · УБИТО: ' + state.kills;
+      $('#scoreStrip').textContent = 'ВЫ: ' + (TEAM_INFO[state.team] || TEAM_INFO.ct).name + ' · СПЕЦНАЗ ' + state.scoreCT + ' : ' + state.scoreT + ' ТЕРРОРИСТЫ · УБИТО: ' + state.kills + ' · $' + Math.round(state.money || 0);
     }
 
     const hp = online && state.dead ? 0 : Math.ceil(p.hp);
@@ -1773,7 +1925,7 @@ const Game = (() => {
     ch.classList.toggle('kill', state.hitKill > 0);
     ch.classList.toggle('ads', state.adsT > 0.55);
     const scope = $('#scopeOverlay');
-    const scoped = !w.knife && !(online && state.dead) && !state.roundOver && state.adsT > 0.32;
+    const scoped = !w.knife && !w.oneShot && !(online && state.dead) && !state.roundOver && state.adsT > 0.32;
     if (scope) {
       scope.style.opacity = scoped ? String(clamp((state.adsT - 0.32) / 0.36, 0, 1)) : '0';
       scope.classList.toggle('on', scoped && state.adsT > 0.55);
@@ -1787,12 +1939,7 @@ const Game = (() => {
     ch.style.setProperty('--ch-gap', Math.round(chGap * 100) / 100 + 'px');
     ch.style.setProperty('--gap', (6.5 + state.recoil * 9 + (moving ? 2.5 : 0) + (p.onGround ? 0 : 5)) + 'px');
 
-    const dOverlay = $('#deathOverlay');
-    if (online && state.dead) {
-      dOverlay.classList.remove('hidden');
-      $('#deathBy').textContent = state.deathBy || 'Соперник';
-      $('#respawnTimer').textContent = Math.max(0, (state.respawnAt - performance.now()) / 1000).toFixed(1);
-    } else dOverlay.classList.add('hidden');
+    updateCombatUi();
   }
 
   /* ---------- отрисовка мира ---------- */
@@ -1805,10 +1952,11 @@ const Game = (() => {
     const moving = Math.min(1, Math.hypot(p.vx, p.vz) / 4.6);
     const bobY = Math.sin(state.bob * 2) * 0.028 * moving;
     const bobX = Math.cos(state.bob) * 0.022 * moving;
-    const eye = [p.pos.x + bobX, p.pos.y + p.eye + bobY, p.pos.z];
+    const spec = getSpectateTarget();
     const a = aimAngles();
-    const yaw = a.yaw + shakeX;
-    const pitch = clamp(a.pitch + shakeY - state.kick * 0.008, -1.52, 1.52);
+    const eye = [spec ? spec.x : p.pos.x + bobX, spec ? 1.58 : p.pos.y + p.eye + bobY, spec ? spec.z : p.pos.z];
+    const yaw = (spec ? spec.yaw : a.yaw) + shakeX;
+    const pitch = spec ? -0.05 : clamp(a.pitch + shakeY - state.kick * 0.008, -1.52, 1.52);
     const sprintFov = !state.isTouch && Math.hypot(p.vx, p.vz) > 5.6 && !p.ads ? 3.5 : 0;
     const fov = clamp(SAVE.settings.fov * (1 - 0.24 * state.adsT) + sprintFov, 45, 125);
 
@@ -1850,6 +1998,25 @@ const Game = (() => {
       }
     }
 
+    for (const g of state.liveGrenades) {
+      const gc = GRENADES[g.type] ? hexToRgb(GRENADES[g.type].color).map(v => v / 255) : [0.7, 0.2, 0.15];
+      renderer.boxRot(g.x, g.y, g.z, 0.07, 0.11, 0.07, gc, 0, 0, 0, 0.25);
+    }
+    for (const s of state.smokes) {
+      const k = Math.min(1, s.t * 1.5) * Math.max(0, 1 - (s.t - s.dur + 1.5) / 1.5);
+      for (let i = 0; i < 5; i++) {
+        const ang = i * 1.26 + s.x;
+        renderer.box(s.x + Math.cos(ang) * 1.3, 0.75 + Math.sin(i * 1.7 + s.t) * 0.18, s.z + Math.sin(ang) * 1.3,
+          1.5 * k, 1.25 * k, 1.5 * k, [0.52, 0.56, 0.61], ang, 0.05);
+      }
+    }
+    for (const f of state.fires) {
+      for (let i = 0; i < 5; i++) {
+        const ang = i * 1.26 + f.x;
+        const h = 0.45 + Math.abs(Math.sin(f.t * 8 + i)) * 0.55;
+        renderer.box(f.x + Math.cos(ang) * 0.9, h / 2, f.z + Math.sin(ang) * 0.9, 0.5, h, 0.5, i % 2 ? [1.0, 0.42, 0.08] : [1.0, 0.76, 0.2], ang, 0.9);
+      }
+    }
     state.vpCache = renderer.VP;
     state.eyeCache = eye;
     state.W = info.W; state.H = info.H;
@@ -1858,7 +2025,7 @@ const Game = (() => {
 
   /* ---------- 3D-оружие и руки от первого лица (модели из Blender) ---------- */
   function drawViewModel(fov) {
-    const p = state.player; if (!p || !renderer.ok || state.mode === 'online') return;
+    const p = state.player; if (!p || !renderer.ok || state.mode === 'online' || state.dead) return;
     if (!renderer.beginView(Math.max(45, (fov || 88) - 8 * state.adsT))) return;
     const R = renderer;
     const ads = state.adsT;
@@ -1869,50 +2036,53 @@ const Game = (() => {
     const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
     const dip = reloadK > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 0.24 : 0;
     const kick = state.kick;
+    const insp = state.inspectT > 0 ? 1 - state.inspectT / state.inspectTotal : 0;
+    const insP = Math.sin(clamp(insp, 0, 1) * Math.PI);
     const sk = SKINS[SAVE.equipped] || SKINS.ash;
     const pal = skinPalette(sk);
-    if (state.weapon === 'knife') {
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    if (w.knife) {
       const k = KNIVES[SAVE.equippedKnife] || KNIVES.kitchen_steel;
       const kp = knifePalette(k);
       const swRaw = state.knifeSwing > 0 ? 1 - state.knifeSwing / 0.32 : 0;
       const sw = state.knifeSwing > 0 ? Math.sin(clamp(swRaw, 0, 1) * Math.PI) : 0;
       const drop = dip + Math.abs(bobY) * 0.3;
+      const key = knifeModelKey(k);
       if (k.type === 'butterfly') {
-        const spinAngle = t * 0.0042 + sw * 3.6;
-        const splay = 0.10 + Math.sin(spinAngle * 2.25) * 0.34;
-        drawModel(R, 'knife_butterfly',
-          0.255 + bobX - sw * 0.08, -0.135 + bobY - dip * 0.7 + sw * 0.04, -0.44 - sw * 0.07,
-          0.12, 0.08, -0.22, 1.02,
-          { palette: kp, hands: true, spinZ: spinAngle,
-            parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] } });
+        const spinAngle = t * 0.0042 + sw * 3.6 + insp * Math.PI * 4;
+        const splay = 0.10 + Math.sin(spinAngle * 2.25) * 0.34 + insP * 0.25;
+        drawModel(R, key, 0.255 + bobX - sw * 0.08 - insP * 0.03, -0.135 + bobY - dip * 0.7 + sw * 0.04 + insP * 0.09, -0.44 - sw * 0.07,
+          0.12, 0.08, -0.22 + insP * 0.35, 1.02,
+          { palette: kp, hands: true, spinZ: spinAngle, parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] } });
         return;
       }
       const isKar = k.type === 'karambit';
-      const baseX = 0.255, baseY = isKar ? -0.185 : -0.195, baseZ = -0.43;
-      const rx = (isKar ? 0.52 : 0.92) - sw * (isKar ? 1.15 : 1.35) + bobY * 0.8;
-      const ry = (isKar ? 0.16 : 0.24) - sw * 0.18;
+      const rx = (isKar ? 0.52 : 0.92) - sw * (isKar ? 1.15 : 1.35) + bobY * 0.8 + insP * 0.25;
+      const ry = (isKar ? 0.16 : 0.24) - sw * 0.18 + insP * 0.55;
       const rz = (isKar ? -0.32 : -0.46) + sw * 0.85;
-      drawModel(R, knifeModelKey(k),
-        baseX + bobX - sw * 0.17, baseY + bobY - drop + sw * 0.055, baseZ - sw * 0.09,
-        rx, ry, rz, 1.03, { palette: kp, hands: true });
+      drawModel(R, key, 0.255 + bobX - sw * 0.17 - insP * 0.04, (isKar ? -0.185 : -0.195) + bobY - drop + sw * 0.055 + insP * 0.08, -0.43 - sw * 0.09,
+        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0 });
       return;
     }
-    const isPistol = state.weapon === 'pistol';
-    const key = isPistol ? 'pistol' : 'rifle';
-    const hipX = isPistol ? 0.155 : 0.145, hipY = isPistol ? -0.195 : -0.215, hipZ = isPistol ? -0.43 : -0.47;
-    const adsX = 0.0, adsY = -0.43, adsZ = isPistol ? -0.42 : -0.45;
+    const isPistol = w.cat === 'pistol';
+    const key = weaponModelKey(state.weapon);
+    const hs = w.handsKey || (isPistol ? 'pistol' : 'rifle');
+    const sc = w.viewScale || (isPistol ? 1.05 : 0.92);
+    const hipX = isPistol ? (w.id === 'dualies' ? 0.125 : 0.155) : 0.145;
+    const hipY = isPistol ? -0.195 : (w.cat === 'sniper' || w.cat === 'heavy' ? -0.205 : -0.215);
+    const hipZ = isPistol ? -0.43 : (w.cat === 'sniper' ? -0.56 : (w.cat === 'heavy' ? -0.50 : -0.47));
+    const adsY = -0.46, adsZ = -0.45;
     const blend = clamp((ads - 0.12) / 0.68, 0, 1);
-    const px = lerp(hipX + bobX, adsX, blend);
-    const py = lerp(hipY + bobY - dip - kick * 0.014, adsY, blend);
-    const pz = lerp(hipZ + kick * 0.05, adsZ, blend);
-    const rx = lerp((isPistol ? 0.02 : 0.015) - kick * 0.035 + dip * 0.55, 0.02, blend);
-    const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend);
-    const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend);
-    const sc = isPistol ? 1.05 : 0.92;
-    drawModel(R, key, px, py, pz, rx, ry, rz, sc, { palette: pal, hands: true });
+    const px = lerp(hipX + bobX, 0.0, blend) + insP * 0.05;
+    const py = lerp(hipY + bobY - dip - kick * 0.014, adsY, blend) + insP * 0.10;
+    const pz = lerp(hipZ + kick * 0.05, adsZ, blend) + insP * 0.04;
+    const rx = lerp((isPistol ? 0.02 : 0.015) - kick * 0.035 + dip * 0.55, 0.02, blend) - insP * 0.22;
+    const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend) + insP * 0.75;
+    const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend) - insP * 0.45;
+    drawModel(R, key, px, py, pz, rx, ry, rz, sc, { palette: pal, hands: true, extraHandsKey: hs });
     if (state.muzzleFlash > 0 && ads < 0.55) {
       const my = py + (isPistol ? 0.055 : 0.032) * sc;
-      const mz = pz - (isPistol ? 0.145 : 0.58) * sc;
+      const mz = pz - (isPistol ? 0.145 : (w.cat === 'sniper' ? 0.85 : (w.cat === 'heavy' ? 0.72 : 0.58))) * sc;
       R.boxRot(px, my, mz, 0.15, 0.15, 0.2, [1.0, 0.70, 0.22], 0, 0, 0, 0.95);
       R.boxRot(px, my, mz - 0.10, 0.07, 0.07, 0.2, [1.0, 0.92, 0.70], 0, 0, 0, 1);
     }
@@ -2395,63 +2565,81 @@ const Game = (() => {
     requestAnimationFrame(loop);
   }
 
-  /* ---------- магазин в бою ---------- */
-  const BUY_ITEMS = ['rifle', 'pistol', 'knife', 'ammo', 'armor', 'defuse'];
-
+  /* ---------- магазин в бою: столбцы по категориям, гранаты и броня снизу ---------- */
   function buyInfo(id) {
     const p = state.player;
-    if (!p || state.mode === 'online') return null;
+    if (!p || state.mode === 'online' || !state.active) return null;
     const money = state.money;
-    if (id === 'rifle') {
-      const prim = primaryWeaponId();
-      if (state.primaryAvail) {
-        const inHand = state.weapon === prim;
-        return { price: 0, money: inHand ? 'В РУКАХ' : 'В НАЛИЧИИ', label: inHand ? 'ВИНТОВКА · В РУКАХ' : 'ЭКИПИРОВАТЬ ВИНТОВКУ', disabled: inHand };
-      }
-      return { price: WEAPONS.rifle.price, money: '◆ ' + WEAPONS.rifle.price, label: 'КУПИТЬ ВИНТОВКУ', disabled: money < WEAPONS.rifle.price };
+    if (GRENADES[id]) {
+      const g = GRENADES[id], cnt = state.grenades[id] || 0;
+      return { price: g.price, money: '$' + g.price, label: g.name, disabled: money < g.price || cnt >= g.max,
+        meta: 'есть ' + cnt + '/' + g.max, count: cnt, max: g.max };
     }
-    if (id === 'pistol') {
-      const sl = p.slots && p.slots.pistol ? p.slots.pistol : { ammo: 0, reserve: 0 };
-      const full = sl.ammo >= WEAPONS.pistol.mag && sl.reserve >= WEAPONS.pistol.reserve;
-      return { price: 300, money: '◆ 300', label: full ? 'ПИСТОЛЕТ · ЭКИПИРОВАТЬ' : 'ПИСТОЛЕТ · ПАТРОНЫ 12/60', disabled: money < 300 || (full && state.weapon === 'pistol') };
-    }
-    if (id === 'knife') {
-      return { price: 200, money: '◆ 200', label: 'БОЕВОЙ НОЖ', disabled: money < 200 || state.weapon === 'knife' };
-    }
+    if (id === 'armor') return { price: ARMOR_PRICE, money: '$' + ARMOR_PRICE, label: 'Броня 100', meta: 'сейчас ' + Math.round(state.armor || 0), disabled: money < ARMOR_PRICE || state.armor >= 100 };
     if (id === 'ammo') {
-      const prim = primaryWeaponId();
       let full = true;
-      if (state.primaryAvail && p.slots && p.slots[prim]) {
-        const w = WEAPONS[prim], s = p.slots[prim];
-        if (s.ammo < w.mag || s.reserve < w.reserve) full = false;
+      for (const k in (p.slots || {})) {
+        const w = WEAPONS[k]; const s = p.slots[k];
+        if (w && !w.knife && s && (s.ammo < w.mag || s.reserve < w.reserve)) full = false;
       }
-      const sp = p.slots && p.slots.pistol;
-      if (sp && (sp.ammo < WEAPONS.pistol.mag || sp.reserve < WEAPONS.pistol.reserve)) full = false;
-      return { price: 150, money: '◆ 150', label: 'БОЕПРИПАСЫ · ПОЛНЫЙ БОЕЗАПАС', disabled: money < 150 || full };
-    }
-    if (id === 'armor') {
-      return { price: 500, money: '◆ 500', label: 'БРОНЕЖИЛЕТ · +100', disabled: money < 500 || state.armor >= 100 };
+      return { price: 150, money: '$150', label: 'Боеприпасы', meta: 'полный боезапас', disabled: money < 150 || full };
     }
     if (id === 'defuse') {
-      if (state.mode !== 'bomb') return null;
-      return { price: 400, money: '◆ 400', label: 'НАБОР ДЛЯ РАЗМИНИРОВАНИЯ · ×2', disabled: money < 400 || state.hasDefuse };
+      if (state.team !== 'ct' || state.mode !== 'bomb') return null;
+      return { price: DEFUSE_PRICE, money: '$' + DEFUSE_PRICE, label: 'Дефьюзер', meta: 'разминирование 4 с вместо 10 с', disabled: money < DEFUSE_PRICE || state.hasDefuse };
     }
-    return null;
+    const w = WEAPONS[id];
+    if (!w || w.knife || w.cat === 'knife') return null;
+    if (w.side !== 'both' && w.side !== state.team) return null;
+    const pistol = w.cat === 'pistol';
+    const cur = pistol ? secondaryWeaponId() : primaryWeaponId();
+    if (cur === id) {
+      const inHand = state.weapon === id;
+      return { price: 0, money: inHand ? 'В РУКАХ' : 'В НАЛИЧИИ', label: inHand ? 'В РУКАХ' : 'ЭКИПИРОВАТЬ', meta: 'куплено', disabled: inHand, owned: true };
+    }
+    return { price: w.price, money: '$' + w.price, label: 'КУПИТЬ', meta: (w.damage + (w.pellets ? '×' + w.pellets : '')) + ' урон' + (w.scoped ? ' · прицел' : ''), disabled: money < w.price };
   }
 
   function renderBuyList() {
-    const list = $('#buyList'); if (!list) return;
     const moneyEl = $('#buyMoney');
-    if (moneyEl) moneyEl.textContent = '◆ ' + Math.max(0, Math.round(state.money || 0));
+    if (moneyEl) moneyEl.textContent = '$ ' + Math.max(0, Math.round(state.money || 0));
+    const teamEl = $('#buyTeam'); if (teamEl) teamEl.textContent = (TEAM_INFO[state.team] || TEAM_INFO.ct).name;
+    const earnedEl = $('#buyEarned'); if (earnedEl) earnedEl.textContent = 'за раунд: +$' + (state.roundEarned || 0) + ' · киллов: ' + (state.roundKills || 0);
+    const colsEl = $('#buyColumns'); if (!colsEl) return;
+    const cols = BUY_MENU[state.team] || BUY_MENU.ct;
     const html = [];
-    for (const id of BUY_ITEMS) {
-      const info = buyInfo(id);
-      if (!info) continue;
-      html.push('<button type="button" class="buy-item" data-buy-id="' + id + '" data-price="' + info.price + '"' + (info.disabled ? ' disabled' : '') + '>' +
-        '<span class="bi-name">' + esc(info.label) + '</span>' +
+    for (const col of cols) {
+      html.push('<section class="buy-col" data-cat="' + col.id + '"><h4>' + esc(col.name) + '</h4>');
+      for (const id of col.items) {
+        const w = WEAPONS[id], info = buyInfo(id);
+        if (!w || !info) continue;
+        const own = info.owned ? ' owned' : '';
+        html.push('<button type="button" class="buy-item' + own + '" data-buy-id="' + id + '"' + (info.disabled ? ' disabled' : '') + '>' +
+          '<span class="bi-name">' + esc(w.name) + '</span>' +
+          '<span class="bi-meta">' + esc(info.meta || '') + '</span>' +
+          '<span class="bi-price">' + esc(info.money) + '</span></button>');
+      }
+      html.push('</section>');
+    }
+    colsEl.innerHTML = html.join('');
+    const bot = [];
+    bot.push('<div class="buy-bottom-group"><h4>ГРАНАТЫ</h4><div class="buy-bottom-row">');
+    for (const id of GRENADE_ORDER) {
+      const g = GRENADES[id], info = buyInfo(id);
+      bot.push('<button type="button" class="buy-item buy-nade" data-buy-id="' + id + '"' + (info.disabled ? ' disabled' : '') + '>' +
+        '<span class="bi-name">' + esc(g.name) + ' <i>' + info.count + '/' + info.max + '</i></span>' +
+        '<span class="bi-meta">клавиша ' + g.key + '</span><span class="bi-price">' + esc(info.money) + '</span></button>');
+    }
+    bot.push('</div></div><div class="buy-bottom-group"><h4>ЗАЩИТА И ПРИПАСЫ</h4><div class="buy-bottom-row">');
+    for (const id of ['armor', 'ammo', 'defuse']) {
+      const info = buyInfo(id); if (!info) continue;
+      const nm = id === 'armor' ? 'БРОНЯ' : (id === 'ammo' ? 'ПАТРОНЫ' : 'ДЕФЬЮЗЕР');
+      bot.push('<button type="button" class="buy-item buy-support" data-buy-id="' + id + '"' + (info.disabled ? ' disabled' : '') + '>' +
+        '<span class="bi-name">' + esc(info.label) + '</span><span class="bi-meta">' + esc(info.meta || '') + '</span>' +
         '<span class="bi-price">' + esc(info.money) + '</span></button>');
     }
-    list.innerHTML = html.join('');
+    bot.push('</div></div>');
+    const bottomEl = $('#buyBottom'); if (bottomEl) bottomEl.innerHTML = bot.join('');
   }
 
   function openBuyMenu() {
@@ -2459,7 +2647,7 @@ const Game = (() => {
     if (!state.active || state.over || state.paused || state.phase !== 'fight' || state.dead) return;
     const menu = $('#buyMenu'); if (!menu) return;
     state.buyOpen = true;
-    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
+    state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.inspectT = 0;
     state.wantUnlock = true;
     try { if (document.pointerLockElement === worldCv) document.exitPointerLock(); } catch (e) {}
     renderBuyList();
@@ -2484,32 +2672,125 @@ const Game = (() => {
     if (!info || info.disabled) return;
     if (state.money < info.price) return;
     state.money -= info.price;
-    if (id === 'rifle') {
-      const prim = primaryWeaponId();
-      if (!state.primaryAvail) {
-        state.primaryAvail = true;
-        p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
-        equipWeapon(prim);
-      } else equipWeapon(prim);
-    } else if (id === 'pistol') {
-      p.slots.pistol = { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve };
-      equipWeapon('pistol');
-    } else if (id === 'knife') {
-      equipWeapon('knife');
-    } else if (id === 'ammo') {
-      const prim = primaryWeaponId();
-      if (state.primaryAvail) p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
-      p.slots.pistol = { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve };
-      equipWeapon(state.weapon);
+    if (GRENADES[id]) {
+      state.grenades[id] = Math.min(GRENADES[id].max, (state.grenades[id] || 0) + 1);
     } else if (id === 'armor') {
       state.armor = 100;
     } else if (id === 'defuse') {
-      state.hasDefuse = true;
-      state.defuseNeed = DEFUSE_FAST;
+      state.hasDefuse = true; state.defuseNeed = DEFUSE_FAST;
+    } else if (id === 'ammo') {
+      for (const k in (p.slots || {})) {
+        const w = WEAPONS[k];
+        if (w && !w.knife) p.slots[k] = { ammo: w.mag, reserve: w.reserve };
+      }
+      equipWeapon(state.weapon);
+    } else {
+      const w = WEAPONS[id]; if (!w) return;
+      if (w.cat === 'pistol') {
+        state.secondaryId = id;
+        p.slots[id] = { ammo: w.mag, reserve: w.reserve };
+      } else {
+        state.primaryId = id; state.primaryAvail = true;
+        p.slots[id] = { ammo: w.mag, reserve: w.reserve };
+      }
+      equipWeapon(id);
     }
     Sound.ui();
     renderBuyList();
     updateHudDom();
+  }
+
+  /* ---------- осмотр оружия на V, гранаты, наблюдатель ---------- */
+  function startInspect() {
+    const p = state.player; if (!p) return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead || state.mode === 'online' || p.reload > 0) return;
+    state.inspectT = state.inspectTotal = (state.weapon === 'knife' ? 1.8 : 1.25);
+    state.ads = false; state.adsTouch = false;
+    const ta = $('#tAds'); if (ta) ta.classList.remove('ads-on');
+  }
+
+  function throwGrenade(type) {
+    const g = GRENADES[type], p = state.player; if (!g || !p) return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.dead || state.phase !== 'fight' || state.mode === 'online') return;
+    if ((state.grenades[type] || 0) <= 0) { toast('Нет гранаты: ' + g.name, 1200, 'bad'); return; }
+    if (state.grenadeCd > 0) return;
+    state.grenades[type]--;
+    state.grenadeCd = 0.75;
+    const a = aimAngles(), cosP = Math.cos(a.pitch);
+    const dx = Math.sin(a.yaw) * cosP, dz = -Math.cos(a.yaw) * cosP, dy = Math.sin(a.pitch) + 0.12;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    state.liveGrenades.push({ type, x: p.pos.x + dx * 0.45, y: p.pos.y + p.eye - 0.12, z: p.pos.z + dz * 0.45,
+      vx: dx / dl * 11, vy: dy / dl * 11 + 2.2, vz: dz / dl * 11, t: 0, fuse: g.fuse });
+    state.inspectT = 0;
+    Sound.step();
+  }
+
+  function explodeGrenade(g) {
+    const G = GRENADES[g.type]; if (!G) return;
+    if (g.type === 'he') {
+      Sound.shot(true); state.shake = 1;
+      for (const b of state.bots) {
+        if (!b.alive || b.team === state.team) continue;
+        const d = Math.hypot(b.x - g.x, b.z - g.z);
+        if (d <= G.radius) damageBot(b, Math.max(16, Math.round(G.dmg * (1 - d / G.radius * 0.65))), false, true);
+      }
+      for (let i = 0; i < 6; i++) addImpact([g.x + rnd(-1, 1), 0.4 + rnd(0, 1.2), g.z + rnd(-1, 1)], 'spark');
+    } else if (g.type === 'flash') {
+      const p = state.player, d = Math.hypot(p.pos.x - g.x, p.pos.z - g.z);
+      if (!state.dead && d <= G.radius) state.flashT = Math.max(state.flashT, G.blind * (1 - d / G.radius * 0.5));
+      for (const b of state.bots) if (b.alive && b.team !== state.team && Math.hypot(b.x - g.x, b.z - g.z) <= G.radius) b.stun = Math.max(b.stun || 0, G.blind * 0.8);
+      Sound.roundStart();
+    } else if (g.type === 'smoke') {
+      state.smokes.push({ x: g.x, z: g.z, r: G.radius, t: 0, dur: G.dur });
+    } else if (g.type === 'molotov') {
+      state.fires.push({ x: g.x, z: g.z, r: G.radius, t: 0, dur: G.dur, tick: 0 });
+      Sound.shot(false);
+    }
+  }
+
+  function updateGrenades(dt) {
+    const map = state.map; if (!map) return;
+    for (let i = state.liveGrenades.length - 1; i >= 0; i--) {
+      const g = state.liveGrenades[i];
+      g.t += dt; g.vy -= 13 * dt;
+      let nx = g.x + g.vx * dt, nz = g.z + g.vz * dt;
+      const lim = map.size - 0.8;
+      const cx = clamp(nx, -lim, lim), cz = clamp(nz, -lim, lim);
+      if (Math.abs(cx - nx) > 1e-4) g.vx *= -0.35;
+      if (Math.abs(cz - nz) > 1e-4) g.vz *= -0.35;
+      g.x = cx; g.z = cz;
+      let ny = g.y + g.vy * dt;
+      if (ny <= 0.10) { g.y = 0.10; g.vy = Math.abs(g.vy) * 0.28; g.vx *= 0.7; g.vz *= 0.7; if (Math.abs(g.vy) < 0.5) g.vy = 0; }
+      else g.y = ny;
+      if (g.t >= g.fuse) { explodeGrenade(g); state.liveGrenades.splice(i, 1); }
+    }
+    for (let i = state.smokes.length - 1; i >= 0; i--) {
+      const s = state.smokes[i]; s.t += dt; if (s.t >= s.dur) state.smokes.splice(i, 1);
+    }
+    for (let i = state.fires.length - 1; i >= 0; i--) {
+      const f = state.fires[i]; f.t += dt; f.tick = (f.tick || 0) + dt;
+      if (f.tick >= 0.5) {
+        f.tick = 0;
+        for (const b of state.bots) if (b.alive && b.team !== state.team && Math.hypot(b.x - f.x, b.z - f.z) <= f.r) damageBot(b, 11, false, true);
+        const p = state.player; if (!state.dead && Math.hypot(p.pos.x - f.x, p.pos.z - f.z) <= f.r) hurtPlayer(7);
+      }
+      if (f.t >= f.dur) state.fires.splice(i, 1);
+    }
+  }
+
+  function aliveAllies() { return state.bots.filter(b => b.alive && b.team === state.team); }
+  function getSpectateTarget() {
+    if (state.mode === 'online' || !state.dead || state.phase !== 'fight') return null;
+    const a = aliveAllies(); if (!a.length) return null;
+    state.spectateIndex = ((state.spectateIndex || 0) % a.length + a.length) % a.length;
+    state.spectating = a[state.spectateIndex];
+    return state.spectating;
+  }
+  function cycleSpectate(dir) {
+    const a = aliveAllies(); if (!a.length) return;
+    state.spectateIndex = ((state.spectateIndex || 0) + (dir < 0 ? a.length - 1 : 1)) % a.length;
+    state.spectating = a[state.spectateIndex];
+    Sound.ui();
   }
 
   /* ---------- ввод ---------- */
@@ -2518,6 +2799,7 @@ const Game = (() => {
       const modalOpen = !$('#modal').classList.contains('hidden');
       const hubOpen = !$('#hub').classList.contains('hidden');
       if (e.code === 'Escape') {
+        if (state.scoreboardOpen) { state.scoreboardOpen = false; e.preventDefault(); return; }
         if (modalOpen) { if (typeof closeModal === 'function') closeModal(); return; }
         if (hubOpen) { if (typeof closeHub === 'function') closeHub(); return; }
         if (state.buyOpen) { closeBuyMenu(); e.preventDefault(); return; }
@@ -2536,14 +2818,23 @@ const Game = (() => {
       state.keys[e.code] = true;
       if (e.code === 'KeyB' && !e.repeat && state.mode !== 'online') { openBuyMenu(); e.preventDefault(); }
       if (e.code === 'KeyR' && !e.repeat) reload();
+      if (e.code === 'KeyV' && !e.repeat) { e.preventDefault(); startInspect(); }
       if (e.code === 'Digit1' || e.code === 'Numpad1') { if (!e.repeat) { e.preventDefault(); selectSlot(1); } }
       if (e.code === 'Digit2' || e.code === 'Numpad2') { if (!e.repeat) { e.preventDefault(); selectSlot(2); } }
       if (e.code === 'Digit3' || e.code === 'Numpad3') { if (!e.repeat) { e.preventDefault(); selectSlot(3); } }
+      const nadeIdx = { Digit4: 0, Digit5: 1, Digit6: 2, Digit7: 3 }[e.code];
+      if (nadeIdx != null && !e.repeat) { e.preventDefault(); throwGrenade(GRENADE_ORDER[nadeIdx]); }
+      if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && state.dead && state.mode !== 'online') {
+        e.preventDefault(); cycleSpectate(e.code === 'ArrowLeft' ? -1 : 1);
+      }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jump(); }
-      if (e.code === 'Tab') e.preventDefault();
+      if (e.code === 'Tab') { e.preventDefault(); state.scoreboardOpen = true; }
     });
-    window.addEventListener('keyup', e => { state.keys[e.code] = false; });
-    window.addEventListener('blur', () => { state.keys = {}; state.mouseDown = false; state.ads = false; });
+    window.addEventListener('keyup', e => {
+      state.keys[e.code] = false;
+      if (e.code === 'Tab') state.scoreboardOpen = false;
+    });
+    window.addEventListener('blur', () => { state.keys = {}; state.mouseDown = false; state.ads = false; state.scoreboardOpen = false; });
 
     worldCv.addEventListener('mousedown', e => {
       if (!state.active || state.over || state.paused || state.isTouch || state.buyOpen) return;
@@ -2584,12 +2875,15 @@ const Game = (() => {
     if (btnMatchLobby) btnMatchLobby.addEventListener('click', quit);
     const buyCloseBtn = $('#buyClose');
     if (buyCloseBtn) buyCloseBtn.addEventListener('click', closeBuyMenu);
-    const buyListEl = $('#buyList');
+    const buyListEl = $('#buyMenu');
     if (buyListEl) buyListEl.addEventListener('click', e => {
       const btn = e.target && e.target.closest ? e.target.closest('[data-buy-id]') : null;
       if (!btn || btn.disabled) return;
       buyItem(btn.getAttribute('data-buy-id'));
     });
+    const specPrev = $('#specPrev'), specNext = $('#specNext');
+    if (specPrev) specPrev.addEventListener('click', () => cycleSpectate(-1));
+    if (specNext) specNext.addEventListener('click', () => cycleSpectate(1));
     const touchShopBtn = $('#touchShop');
     if (touchShopBtn) touchShopBtn.addEventListener('click', e => { e.preventDefault(); openBuyMenu(); });
     bindTouch();
