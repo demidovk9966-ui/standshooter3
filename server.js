@@ -39,8 +39,25 @@ const BODY_TOP = 1.52;
 const BODY_BOTTOM = 0.02;
 const HEAD_Y = 1.68;
 const HEAD_R = 0.27;
-const DMG_BODY = 32;
-const DMG_HEAD = 100;
+  const DMG_BODY = 32;
+  const DMG_HEAD = 100;
+  const WEAPON_STATS = {
+    rifle: { damage: 32, head: 100, range: 175 }, pistol: { damage: 26, head: 85, range: 110 },
+    usp: { damage: 34, head: 92, range: 125 }, glock: { damage: 26, head: 78, range: 115 },
+    deagle: { damage: 62, head: 180, range: 150 }, dualies: { damage: 27, head: 80, range: 115 },
+    zeus: { damage: 120, head: 150, range: 9 }, mp5: { damage: 26, head: 82, range: 160 },
+    uzi: { damage: 23, head: 74, range: 150 }, mp9: { damage: 24, head: 76, range: 155 },
+    mac10: { damage: 24, head: 78, range: 145 }, m4a1: { damage: 34, head: 98, range: 190 },
+    m4a4: { damage: 33, head: 96, range: 190 }, m16: { damage: 36, head: 104, range: 200 },
+    galil: { damage: 32, head: 92, range: 185 }, ak12: { damage: 39, head: 115, range: 195 },
+    val: { damage: 34, head: 100, range: 175 }, famas: { damage: 30, head: 88, range: 180 },
+    nova: { damage: 16, head: 24, pellets: 8, range: 45 }, sawedoff: { damage: 15, head: 24, pellets: 10, range: 32 },
+    spas12: { damage: 17, head: 26, pellets: 9, range: 48 }, m249: { damage: 30, head: 90, range: 200 },
+    m40: { damage: 65, head: 160, range: 300 }, awp: { damage: 115, head: 220, range: 350 },
+    m110: { damage: 58, head: 145, range: 320 }, barrett: { damage: 125, head: 240, range: 360 },
+    knife: { damage: 65, head: 125, range: 3 }
+  };
+  
 const SCORE_KILL = 100;
 const SCORE_HEAD = 150;
 
@@ -826,9 +843,11 @@ function startServer(options) {
       p.lastShotAt = now;
 
       const map = room.map;
+      const wsp = WEAPON_STATS[msg.weapon] || null;
+      const shotRange = wsp && Number.isFinite(wsp.range) ? wsp.range : SHOT_RANGE;
       const dir = resolveDir(msg.dir, p);
       const eye = [p.x, p.crouch ? EYE_CROUCH : EYE_STAND, p.z];
-      const wallT = rayWorld(map, eye, dir, SHOT_RANGE);
+      const wallT = rayWorld(map, eye, dir, shotRange);
 
       let bestT = wallT;
       let target = null;
@@ -875,12 +894,14 @@ function startServer(options) {
         to: to,
         hit: hitId,
         head: target ? !!head : false,
-        wall: bestT === wallT
+        wall: bestT === wallT,
+        weapon: wsp ? String(msg.weapon) : 'rifle'
       });
 
       if (!target) return;
 
-      const dmg = head ? DMG_HEAD : DMG_BODY;
+      const base = head ? (wsp && wsp.head != null ? wsp.head : DMG_HEAD) : (wsp && wsp.damage != null ? wsp.damage : DMG_BODY);
+      const dmg = Math.max(1, Math.round(base * (wsp && wsp.pellets ? wsp.pellets : 1)));
       target.hp = Math.max(0, target.hp - dmg);
       const killed = target.hp <= 0;
 
@@ -929,7 +950,7 @@ function startServer(options) {
         victimId: target.id,
         victimName: target.name,
         head: !!head,
-        weapon: 'S3-AK'
+        weapon: wsp ? String(msg.weapon) : 'S3-AK'
       });
       broadcastRoom(room, { t: 'scores', scores: scoresList(room) });
 

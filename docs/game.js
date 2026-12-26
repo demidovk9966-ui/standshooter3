@@ -320,17 +320,14 @@ const Game = (() => {
   /* ---------- команда, оружие: слоты и переключение ---------- */
   function enemyTeam() { return state.team === 'ct' ? 't' : 'ct'; }
   function primaryWeaponId() {
-    if (state.mode === 'online') return 'rifle';
     return state.primaryId && WEAPONS[state.primaryId] ? state.primaryId : null;
   }
   function secondaryWeaponId() {
-    if (state.mode === 'online') return 'pistol';
     if (state.secondaryId && WEAPONS[state.secondaryId]) return state.secondaryId;
     return teamDefaultPistol(state.team);
   }
   function weaponAvailable(id) {
     if (!WEAPONS[id]) return false;
-    if (state.mode === 'online') return id === 'rifle' || id === 'pistol' || id === 'knife';
     if (id === 'knife') return true;
     if (id === 'rifle') return id === primaryWeaponId();
     if (id === 'pistol') return id === secondaryWeaponId();
@@ -372,7 +369,6 @@ const Game = (() => {
     return true;
   }
   function selectSlot(n) {
-    if (state.mode === 'online') return;
     if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead) return;
     let id = null;
     if (n === 1) id = primaryWeaponId();
@@ -607,8 +603,8 @@ const Game = (() => {
     state.mode = opts.mode === 'online' ? 'online' : (opts.mode === 'bomb' ? 'bomb' : 'tdm');
     state.gameMode = state.mode;
     state.team = state.mode === 'online' ? 'ct' : (SAVE.side === 't' ? 't' : 'ct');
-    state.primaryId = state.mode === 'online' ? 'rifle' : null;
-    state.secondaryId = state.mode === 'online' ? 'pistol' : teamDefaultPistol(state.team);
+    state.primaryId = null;
+    state.secondaryId = teamDefaultPistol(state.team);
     state.grenades = { he: 0, flash: 0, smoke: 0, molotov: 0 };
     state.roundKills = 0; state.roundEarned = 0; state.lastRoundBonus = 0; state.lastRoundReason = ''; state.roundLog = [];
     state.inspectT = 0; state.inspectTotal = 1.25; state.scoreboardOpen = false; state.spectating = null; state.spectateIndex = 0;
@@ -620,8 +616,8 @@ const Game = (() => {
     state.active = true; state.paused = false; state.over = false; state.phase = 'fight';
     state.round = 1; state.roundTime = ROUND_TIME; state.wins = 0; state.losses = 0;
     state.scoreCT = 0; state.scoreT = 0; state.money = 800; state.armor = 0; state.hasDefuse = false;
-    state.primaryAvail = state.mode === 'online';
-    state.weapon = state.mode === 'online' ? 'rifle' : secondaryWeaponId(); state.buyOpen = false; state.bomb = null; state.planting = null;
+    state.primaryAvail = false;
+    state.weapon = secondaryWeaponId(); state.buyOpen = false; state.bomb = null; state.planting = null;
     state.defuseT = 0; state.defuseNeed = DEFUSE_TIME; state.defusing = false;
     state.flowField = null; state.knifeSwing = 0; state.matchEnded = false;
     state.bombSite = state.mode === 'bomb' ? pickBombSite(state.map) : null;
@@ -652,7 +648,7 @@ const Game = (() => {
     $('#banner').className = 'banner';
     hideRoundToast(); hideMatchToast();
     const bm = $('#buyMenu'); if (bm) bm.classList.add('hidden');
-    const bh = $('#buyHint'); if (bh) bh.classList.toggle('hidden', state.mode === 'online');
+    const bh = $('#buyHint'); if (bh) bh.classList.remove('hidden');
     applyCrosshair();
 
     if (state.mode === 'online') setupOnline(opts.joined || {});
@@ -714,14 +710,13 @@ const Game = (() => {
     p.yaw = Number.isFinite(+you.yaw) ? +you.yaw : p.yaw;
     p.pitch = 0;
     p.hp = p.maxHp;
-    state.weapon = 'rifle'; state.primaryAvail = true;
-    p.slots = {
-      rifle: { ammo: MAG_SIZE, reserve: MAX_RESERVE },
-      pistol: { ammo: WEAPONS.pistol.mag, reserve: WEAPONS.pistol.reserve },
-      knife: { ammo: 0, reserve: 0 }
-    };
-    p.ammo = MAG_SIZE; p.reserve = MAX_RESERVE; p.mag = WEAPONS.rifle.mag;
-    p.reloadTotal = WEAPONS.rifle.reload; p.reload = 0;
+    state.team = 'ct';
+    state.primaryId = null; state.secondaryId = 'usp'; state.primaryAvail = false;
+    state.grenades = { he: 0, flash: 0, smoke: 0, molotov: 0 };
+    state.armor = 0; state.hasDefuse = false; state.money = 800;
+    state.roundKills = 0; state.roundEarned = 0; state.lastRoundBonus = 0; state.lastRoundReason = ''; state.roundLog = [];
+    state.round = 1;
+    initPlayerLoadout(p);
     state.target = +joined.target || TARGET_ONLINE;
     state.kills = +you.kills || 0;
     state.deaths = +you.deaths || 0;
@@ -935,6 +930,9 @@ const Game = (() => {
         if (m.killed) {
           state.hitKill = 0.5; state.kills++;
           if (rp) { rp.alive = false; rp.deadT = 0; rp.hp = 0; }
+          state.roundKills = (state.roundKills || 0) + 1;
+          state.money = Math.min(MAX_MONEY, (state.money || 0) + 300);
+          state.roundEarned = (state.roundEarned || 0) + 300;
           Sound.kill();
           SAVE.kills++; SAVE.silver += coinBonus(25); addXpToSave(15); saveNow(); if (typeof renderProfile === 'function') renderProfile();
         } else { Sound.hit(); }
@@ -974,8 +972,8 @@ const Game = (() => {
         p.pos.x = +m.x || p.pos.x; p.pos.z = +m.z || p.pos.z; p.pos.y = 0;
         if (Number.isFinite(+m.yaw)) p.yaw = +m.yaw;
         p.pitch = 0; p.vy = 0; p.hp = m.hp == null ? 100 : +m.hp;
-        p.ammo = MAG_SIZE; p.reserve = MAX_RESERVE; p.reload = 0; p.vx = 0; p.vz = 0;
-        state.damageFlash = 0; state.recoil = 0; state.recoilYaw = 0;
+        p.reload = 0; p.vx = 0; p.vz = 0; initPlayerLoadout(p);
+        state.damageFlash = 0; state.recoil = 0; state.recoilYaw = 0; state.inspectT = 0;
         banner('В БОЙ', 'вы снова в игре', '');
         Sound.roundStart();
         sendNetInput();
@@ -998,16 +996,23 @@ const Game = (() => {
         break;
       }
       case 'round_over': {
-        state.roundOver = true; state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {};
-        banner('РАУНД ЗАВЕРШЁН', (m.winnerName || 'Победитель') + ' набирает ' + state.target + ' убийств', 'win');
+        state.roundOver = true; state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.buyOpen = false;
+        const bonus = ROUND_INCOME;
+        state.money = Math.min(MAX_MONEY, (state.money || 0) + bonus);
+        state.roundEarned = (state.roundEarned || 0) + bonus;
+        state.lastRoundBonus = bonus; state.lastRoundReason = 'онлайн-раунд';
+        state.roundLog.push({ round: state.round, bonus, kills: state.roundKills, earned: state.roundEarned, reason: 'онлайн-раунд' });
+        feed('РАУНД ' + state.round + ': <b>+$' + bonus + '</b> за раунд · киллы +$' + Math.max(0, state.roundEarned - bonus), false);
+        banner('РАУНД ЗАВЕРШЁН', (m.winnerName || 'Победитель') + ' набирает ' + state.target + ' убийств · +$' + bonus, 'win');
         Sound.roundWin();
         break;
       }
       case 'round_start': {
         state.roundOver = false; state.dead = false; state.deathBy = ''; state.respawnAt = 0;
         state.kills = 0; state.deaths = 0;
+        state.round = (state.round || 1) + 1; state.roundKills = 0; state.roundEarned = 0;
         state.target = +m.target || state.target;
-        p.hp = p.maxHp; p.ammo = MAG_SIZE; p.reserve = MAX_RESERVE; p.reload = 0;
+        p.hp = p.maxHp; p.reload = 0; initPlayerLoadout(p);
         state.remotes.clear();
         (m.players || []).forEach(sp => { if (sp && sp.id && sp.id !== Net.id) state.remotes.set(sp.id, makeRemote(sp)); });
         banner('НОВЫЙ РАУНД', 'до ' + state.target + ' убийств', '');
@@ -1164,7 +1169,7 @@ const Game = (() => {
     }
     if (state.mode === 'online' && Net.status === 'online') {
       sendNetInput();
-      Net.send({ t: 'shoot', dir: [+dx.toFixed(5), +dy.toFixed(5), +dz.toFixed(5)] });
+      Net.send({ t: 'shoot', dir: [+dx.toFixed(5), +dy.toFixed(5), +dz.toFixed(5)], weapon: state.weapon });
     }
   }
 
@@ -2568,7 +2573,7 @@ const Game = (() => {
   /* ---------- магазин в бою: столбцы по категориям, гранаты и броня снизу ---------- */
   function buyInfo(id) {
     const p = state.player;
-    if (!p || state.mode === 'online' || !state.active) return null;
+    if (!p || !state.active) return null;
     const money = state.money;
     if (GRENADES[id]) {
       const g = GRENADES[id], cnt = state.grenades[id] || 0;
@@ -2643,8 +2648,8 @@ const Game = (() => {
   }
 
   function openBuyMenu() {
-    if (state.mode === 'online' || state.buyOpen) return;
-    if (!state.active || state.over || state.paused || state.phase !== 'fight' || state.dead) return;
+    if (state.buyOpen) return;
+    if (!state.active || state.over || state.paused || state.phase !== 'fight' || state.dead || state.roundOver) return;
     const menu = $('#buyMenu'); if (!menu) return;
     state.buyOpen = true;
     state.mouseDown = false; state.ads = false; state.adsTouch = false; state.keys = {}; state.inspectT = 0;
@@ -2666,7 +2671,7 @@ const Game = (() => {
   }
 
   function buyItem(id) {
-    if (!state.buyOpen || state.mode === 'online') return;
+    if (!state.buyOpen) return;
     const p = state.player; if (!p) return;
     const info = buyInfo(id);
     if (!info || info.disabled) return;
@@ -2703,7 +2708,7 @@ const Game = (() => {
   /* ---------- осмотр оружия на V, гранаты, наблюдатель ---------- */
   function startInspect() {
     const p = state.player; if (!p) return;
-    if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead || state.mode === 'online' || p.reload > 0) return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead || p.reload > 0) return;
     state.inspectT = state.inspectTotal = (state.weapon === 'knife' ? 1.8 : 1.25);
     state.ads = false; state.adsTouch = false;
     const ta = $('#tAds'); if (ta) ta.classList.remove('ads-on');
@@ -2711,7 +2716,7 @@ const Game = (() => {
 
   function throwGrenade(type) {
     const g = GRENADES[type], p = state.player; if (!g || !p) return;
-    if (!state.active || state.over || state.paused || state.buyOpen || state.dead || state.phase !== 'fight' || state.mode === 'online') return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.dead || state.phase !== 'fight') return;
     if ((state.grenades[type] || 0) <= 0) { toast('Нет гранаты: ' + g.name, 1200, 'bad'); return; }
     if (state.grenadeCd > 0) return;
     state.grenades[type]--;
@@ -2816,7 +2821,7 @@ const Game = (() => {
         return;
       }
       state.keys[e.code] = true;
-      if (e.code === 'KeyB' && !e.repeat && state.mode !== 'online') { openBuyMenu(); e.preventDefault(); }
+      if (e.code === 'KeyB' && !e.repeat) { openBuyMenu(); e.preventDefault(); }
       if (e.code === 'KeyR' && !e.repeat) reload();
       if (e.code === 'KeyV' && !e.repeat) { e.preventDefault(); startInspect(); }
       if (e.code === 'Digit1' || e.code === 'Numpad1') { if (!e.repeat) { e.preventDefault(); selectSlot(1); } }
