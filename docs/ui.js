@@ -229,12 +229,13 @@ function onNetUi(evt, data) {
     toast('Игрок удалён из друзей', 2000);
   } else if (evt === 'friend_error') {
     const errs = {
-      not_found: 'Игрок с таким ID не найден — проверьте цифры',
+      not_found: 'Игрок не в сети — добавьте ID, и он появится в друзьях, когда зайдёт',
       self: 'Это ваш собственный ID',
       bad_id: 'ID должен состоять из 8 цифр',
-      limit: 'Список друзей заполнен (максимум 50)'
+      limit: 'Список друзей заполнен (максимум 50)',
+      relay: 'Публичный онлайн ещё подключается — попробуйте через пару секунд'
     };
-    toast(errs[data && data.code] || 'Не удалось добавить друга', 3200, 'bad');
+    toast(errs[data && data.code] || (data && data.message) || 'Не удалось добавить друга', 3200, 'bad');
   } else if (evt === 'kicked') {
     toast(data || 'Аккаунт открыт в другой вкладке или на другом устройстве', 4000, 'bad');
   } else if (evt === 'lobby_left' && data && data.reason) {
