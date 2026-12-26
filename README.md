@@ -1,4 +1,4 @@
-# СТАНДШУТЕР 3 — Blender-обновление 2.4
+# СТАНДШУТЕР 3 — Обновление 2.5: арсенал и экономика
 
 Тактический шутер от первого лица для ПК и Android: онлайн-перестрелки, тренировка с ботами, полноэкранные вкладки инвентаря и клана, друзья онлайн, реальные пули-снаряды и плавное управление мышью.
 
@@ -7,8 +7,8 @@
 ## Играть сейчас
 
 - **Браузер (GitHub Pages, без установки):** https://demidovk9966-ui.github.io/standshooter3/ — работает в режимах с ботами (командный бой и закладка бомбы). Полноценный онлайн требует Node-сервера (см. ниже).
-- **ПК (Windows x64):** скачайте `StandShooter3-Setup.zip` из [GitHub Releases](https://github.com/demidovk9966-ui/standshooter3/releases/tag/v2.4.0), распакуйте и запустите `StandShooter3-Setup.exe` (или портативный `StandShooter3-win32-x64-2.4.0.zip` и `StandShooter3.exe`).
-- **Android:** скачайте `StandShooter3-android-debug.apk` из [GitHub Releases](https://github.com/demidovk9966-ui/standshooter3/releases/tag/v2.4.0) (версия 2.4.0) и установите (разрешите установку из неизвестных источников).
+- **ПК (Windows x64):** скачайте `StandShooter3-Setup.zip` из [GitHub Releases](https://github.com/demidovk9966-ui/standshooter3/releases/tag/v2.5.0), распакуйте и запустите `StandShooter3-Setup.exe` (или портативный `StandShooter3-win32-x64-2.5.0.zip` и `StandShooter3.exe`).
+- **Android:** скачайте `StandShooter3-android-debug.apk` из [GitHub Releases](https://github.com/demidovk9966-ui/standshooter3/releases/tag/v2.5.0) (версия 2.5.0) и установите (разрешите установку из неизвестных источников).
 - **Исходники:** https://github.com/demidovk9966-ui/standshooter3
 
 ## Что нового в 2.4 (Blender-оружие и прицел)
