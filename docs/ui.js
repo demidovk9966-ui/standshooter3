@@ -323,6 +323,39 @@ function renderHub() {
 /* =========================================================
    ВКЛАДКА «ИНВЕНТАРЬ»
    ========================================================= */
+function invWeaponCardsHtml() {
+  const ids = Array.from(new Set((SAVE.ownedWeapons || []).filter(id => WEAPONS[id] && id !== 'knife' && WEAPONS[id].cat !== 'knife')));
+  const ownedSkins = (SAVE.ownedWeaponSkins && SAVE.ownedWeaponSkins.length) ? SAVE.ownedWeaponSkins : ['factory'];
+  return ids.map(id => {
+    const w = WEAPONS[id] || WEAPONS.rifle;
+    const cur = SAVE.adminUnlocked && SAVE.adminRainbow ? 'admin_rainbow' : ((SAVE.weaponSkins && SAVE.weaponSkins[id]) || 'factory');
+    const sk = WEAPON_SKINS[cur] || WEAPON_SKINS.factory;
+    const eq = SAVE.equippedWeapon === id;
+    const chips = ownedSkins.map(sid => {
+      const s = WEAPON_SKINS[sid]; if (!s) return '';
+      const active = !SAVE.adminRainbow && cur === sid;
+      return '<button type="button" class="mini-btn' + (active ? ' go' : '') + '" data-weapon-skin="' + id + '|' + sid + '">' + esc(s.name) + '</button>';
+    }).join('');
+    const adminChip = SAVE.adminUnlocked ? '<button type="button" class="mini-btn' + (SAVE.adminRainbow ? ' go' : '') + '" data-weapon-skin="' + id + '|admin_rainbow">Радужный</button>' : '';
+    const paint = SAVE.adminRainbow ? 'linear-gradient(135deg,#ff3b6b,#ffd35a 30%,#5ae8ff 60%,#8f7dff)' : ('linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.c3 + ')');
+    return '<div class="shop-card' + (eq ? ' featured' : '') + '">' +
+      '<div class="skin-swatch" style="background:' + paint + ';display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">' + esc(w.short || w.name) + '</div>' +
+      '<h4>' + esc(w.name) + '</h4><small>' + esc((WEAPON_SKINS[cur] || WEAPON_SKINS.factory).name) + (eq ? ' · ЭКИПИРОВАНО' : '') + '</small>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">' + chips + adminChip + '</div>' +
+      '<div class="buy-row"><b>' + (eq ? 'В руках' : 'В арсенале') + '</b>' + (eq ? '<span class="owned-tag">АКТИВНО</span>' : '<button type="button" data-weapon-equip="' + id + '">Экипировать</button>') + '</div></div>';
+  }).join('');
+}
+function invKnifeCardsHtml() {
+  const ids = (SAVE.ownedKnives && SAVE.ownedKnives.length) ? SAVE.ownedKnives.slice() : ['kitchen_steel'];
+  return ids.map(id => {
+    const k = KNIVES[id] || KNIVES.kitchen_steel;
+    const eq = SAVE.equippedKnife === id;
+    const label = k.type === 'butterfly' ? 'БАБОЧКА' : (k.type === 'karambit' ? 'КЕРАМБИТ' : 'КУХОННЫЙ');
+    const paint = SAVE.adminUnlocked && SAVE.adminRainbow ? 'linear-gradient(135deg,#ff3b6b,#ffd35a 30%,#5ae8ff 60%,#8f7dff)' : ('linear-gradient(135deg,' + k.c1 + ',' + k.c2 + ' 60%,' + k.grip + ')');
+    return '<div class="shop-card' + (eq ? ' featured' : '') + '"><div class="skin-swatch" style="background:' + paint + ';display:grid;place-items:center;font-size:14px;font-weight:800;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)">' + label + '</div><h4>' + esc(k.name) + '</h4><small>' + esc(k.desc || '') + '</small><div class="buy-row"><b>' + (eq ? 'В руках' : 'В коллекции') + '</b>' + (eq ? '<span class="owned-tag">АКТИВНО</span>' : '<button type="button" data-knife-equip="' + id + '">Экипировать</button>') + '</div></div>';
+  }).join('');
+}
+
 function renderInventoryHub() {
   if (!INV_SELECTED || !SKINS[INV_SELECTED]) INV_SELECTED = SAVE.equipped;
   const sel = SKINS[INV_SELECTED] || SKINS.ash;
@@ -382,6 +415,8 @@ function renderInventoryHub() {
     '</div>' +
     '<section class="card"><div class="card-head"><h3>Коллекция скинов</h3><span>Нажмите на карточку для предпросмотра · экипирован: ' + esc((SKINS[SAVE.equipped] || SKINS.ash).name) + '</span></div>' +
       '<div class="skin-grid">' + cards + '</div></section>' +
+    '<section class="card"><div class="card-head"><h3>Оружие и скины</h3><span>купленные стволы и выбранные скины</span></div><div class="shop-grid">' + invWeaponCardsHtml() + '</div></section>' +
+    '<section class="card"><div class="card-head"><h3>Ножи в коллекции</h3><span>купленные ножи · выберите любой</span></div><div class="shop-grid">' + invKnifeCardsHtml() + '</div></section>' +
   '</div>';
 }
 const MAX_RESERVE_HINT = 180;
@@ -899,7 +934,7 @@ function confirmReset() {
    ВКЛАДКА «МАГАЗИН»
    ========================================================= */
 let SHOP_TAB = 'skins';
-const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['packs', 'Наборы'], ['currency', 'Голда']];
+const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['wskins', 'Скины оружия'], ['packs', 'Наборы'], ['currency', 'Голда'], ['admin', 'Админ-скины']];
 function shopWalletHtml() {
   return '<div class="shop-wallet-row"><div class="shop-wallet-pill coins">◆ ' + SAVE.silver + ' серебра</div><div class="shop-wallet-pill crystals">★ ' + (SAVE.gold || 0) + ' голды</div></div>';
 }
@@ -923,6 +958,40 @@ function shopBuyGoldPack(id) {
 function shopTabsHtml() {
   return '<div class="shop-tabs">' + SHOP_TABS.map(([id, name]) => '<button type="button" data-shop-tab="' + id + '" class="' + (SHOP_TAB === id ? 'active' : '') + '">' + name + '</button>').join('') + '</div>';
 }
+function shopBuyWeaponSkin(id) {
+  const sk = WEAPON_SKINS[id]; if (!sk || sk.admin) return;
+  const owned = SAVE.ownedWeaponSkins || (SAVE.ownedWeaponSkins = ['factory']);
+  if (owned.includes(id)) { applyWeaponSkin(SAVE.equippedWeapon || 'rifle', id); return; }
+  if (SAVE.silver < sk.price) { toast('Недостаточно серебра: нужно ◆ ' + sk.price, 2400, 'bad'); return; }
+  SAVE.silver -= sk.price;
+  SAVE.ownedWeaponSkins = Array.from(new Set([...owned, id]));
+  SAVE.weaponSkins = SAVE.weaponSkins || {};
+  SAVE.weaponSkins[SAVE.equippedWeapon || 'rifle'] = id;
+  SAVE.adminRainbow = false;
+  saveNow(); renderProfile(); renderHub();
+  toast('Куплен и применён скин: ' + sk.name, 2600, 'ok');
+}
+function applyWeaponSkin(wid, sid) {
+  if (!WEAPONS[wid] || !WEAPON_SKINS[sid]) return;
+  if (sid === 'admin_rainbow') {
+    if (!SAVE.adminUnlocked) { toast('Админ-скин доступен только администратору', 2400, 'bad'); return; }
+    SAVE.adminRainbow = true; saveNow(); if (HUB_TAB) renderHub();
+    toast('Радужный админ-скин включён на всё оружие', 2400, 'ok'); return;
+  }
+  if (!(SAVE.ownedWeaponSkins || ['factory']).includes(sid)) { toast('Сначала купите этот скин', 2200, 'bad'); return; }
+  SAVE.adminRainbow = false;
+  SAVE.weaponSkins = SAVE.weaponSkins || {};
+  SAVE.weaponSkins[wid] = sid;
+  saveNow(); if (HUB_TAB) renderHub();
+  toast('Скин «' + WEAPON_SKINS[sid].name + '» применён: ' + WEAPONS[wid].name, 2400, 'ok');
+}
+function renderAdminShopHtml() {
+  if (!SAVE.adminUnlocked) {
+    return '<div class="card" style="max-width:640px;margin:0 auto;padding:24px"><div class="card-head"><h3>Админские скины</h3><span>только по паролю</span></div><p class="hint-text">Введите пароль администратора, чтобы открыть переливающийся скин для всего оружия и ножей.</p><div class="add-friend-row"><input class="text-field" id="adminPassInput" maxlength="16" type="password" inputmode="numeric" placeholder="Пароль администратора" autocomplete="off"><button id="adminUnlockBtn" type="button">Войти</button></div></div>';
+  }
+  const on = !!SAVE.adminRainbow;
+  return '<div class="shop-grid"><div class="shop-card featured" style="grid-column:1/-1;max-width:760px;margin:0 auto"><div class="skin-swatch" style="background:linear-gradient(135deg,#ff3b6b,#ffd35a 25%,#5ae8ff 50%,#8f7dff 75%,#ff3b6b);background-size:300% 300%;animation:adminShift 4s linear infinite"></div><h4>Админ · Радужный перелив</h4><small>Все оружия и ножи переливаются всеми цветами радуги. Доступно только администратору. Сейчас: ' + (on ? 'ВКЛЮЧЁН на всё оружие' : 'выключен') + '</small><div class="buy-row"><b>' + (on ? 'Активен' : 'Админ-набор') + '</b><button type="button" id="adminToggleBtn">' + (on ? 'Выключить перелив' : 'Получить и включить на всё оружие') + '</button></div></div></div>';
+}
 function renderShopHub() {
   let content = '';
   if (SHOP_TAB === 'knives') {
@@ -943,6 +1012,16 @@ function renderShopHub() {
       return '<div class="shop-card featured"><div class="skin-swatch" style="background:linear-gradient(135deg,#26354c,#0d131d);display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--accent-2)">' + (id === 'rifle' ? 'S3-AK' : (id === 'pistol' ? 'S3-ПМ' : 'НОЖ')) + '</div>' +
         '<h4>' + esc(w.name) + '</h4><small>' + desc + '</small><div class="buy-row"><b>' + (own ? 'В арсенале' : '◆ ' + w.price) + '</b>' + action + '</div></div>';
     }).join('') + '</div>';
+  } else if (SHOP_TAB === 'wskins') {
+    content = '<div class="shop-grid">' + WEAPON_SKIN_ORDER.map(id => {
+      const sk = WEAPON_SKINS[id], own = (SAVE.ownedWeaponSkins || ['factory']).includes(id);
+      const btn = own
+        ? '<button type="button" data-wskin-buy="' + id + '">Применить к ' + esc((WEAPONS[SAVE.equippedWeapon] || WEAPONS.rifle).short || 'оружию') + '</button>'
+        : '<button type="button" data-wskin-buy="' + id + '"' + (SAVE.silver < sk.price ? ' disabled' : '') + '>Купить ◆ ' + sk.price + '</button>';
+      return '<div class="shop-card' + (id === 'gold' ? ' featured' : '') + '"><div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.c3 + ')"></div><h4>' + esc(sk.name) + '</h4><small>' + esc(sk.desc) + '</small><div class="buy-row"><b>' + (own ? 'В коллекции' : '◆ ' + sk.price) + '</b>' + btn + '</div></div>';
+    }).join('') + '</div>';
+  } else if (SHOP_TAB === 'admin') {
+    content = renderAdminShopHtml();
   } else if (SHOP_TAB === 'packs') {
     const packs = [
       { id: 'fighter', name: 'Набор бойца', desc: '+3 усиления опыта и 15 кристаллов', price: '◆ 600', cur: 'coins' },
@@ -1035,6 +1114,8 @@ function bindHubEvents() {
     }
     if (t.dataset.shopTab) { SHOP_TAB = t.dataset.shopTab; Sound.ui(); renderHub(); return; }
     if (t.dataset.weaponBuy) { shopBuyWeapon(t.dataset.weaponBuy); return; }
+    if (t.dataset.wskinBuy) { shopBuyWeaponSkin(t.dataset.wskinBuy); return; }
+    if (t.dataset.weaponSkin) { const pr = String(t.dataset.weaponSkin).split('|'); applyWeaponSkin(pr[0], pr[1]); return; }
     if (t.dataset.weaponEquip) {
       const id = t.dataset.weaponEquip;
       if (SAVE.ownedWeapons.includes(id) && WEAPONS[id] && id !== 'knife') {
@@ -1067,6 +1148,8 @@ function bindHubEvents() {
     switch (t.id) {
       case 'invEquipBtn': equipSkin(INV_SELECTED); break;
       case 'invBuyBtn': buySkin(INV_SELECTED); break;
+      case 'adminUnlockBtn': { const inp = $('#adminPassInput'); const raw = String(inp ? inp.value : '').replace(/\s+/g, ''); if (raw === ADMIN_PASSWORD) { SAVE.adminUnlocked = true; saveNow(); renderHub(); toast('Админ-доступ открыт', 2400, 'ok'); } else { toast('Неверный пароль администратора', 2400, 'bad'); } break; }
+      case 'adminToggleBtn': { if (!SAVE.adminUnlocked) { toast('Сначала введите пароль администратора', 2200, 'bad'); break; } SAVE.adminRainbow = !SAVE.adminRainbow; saveNow(); renderHub(); toast(SAVE.adminRainbow ? 'Радужный перелив включён на всё оружие' : 'Радужный перелив выключен', 2400, 'ok'); break; }
       case 'clanSave': saveClan(); break;
       case 'clanCopy': copyClanInvite(); break;
       case 'clanReset': resetClanDraft(); break;

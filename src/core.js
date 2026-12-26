@@ -127,6 +127,17 @@ const KNIVES = {
   karambit_frost: { id: 'karambit_frost', name: 'Керамбит «Мороз»', type: 'karambit', priceGold: 420, desc: 'Зимний керамбит из ледяной стали', c1: '#285078', c2: '#bdefff', grip: '#142338' }
 };
 const KNIFE_ORDER = ['kitchen_steel', 'kitchen_damascus', 'butterfly_blue', 'butterfly_gold', 'karambit_ember', 'karambit_frost'];
+const WEAPON_SKINS = {
+  factory: { id: 'factory', name: 'Заводской', price: 0, desc: 'Стандартное тёмное оружие', c1: '#2f3b4d', c2: '#9fb2c8', c3: '#eef4fb', c4: '#141a22' },
+  sakura: { id: 'sakura', name: 'Сакура', price: 350, desc: 'Розовое цветение на стали', c1: '#ff6fa5', c2: '#ffd2e4', c3: '#fff5fa', c4: '#5a223d' },
+  neon: { id: 'neon', name: 'Неон', price: 450, desc: 'Яркий киберпанк-неон', c1: '#0c637e', c2: '#37e3ff', c3: '#d2fbff', c4: '#0a1524' },
+  crimson: { id: 'crimson', name: 'Кровавый', price: 550, desc: 'Алый боевой окрас', c1: '#70121a', c2: '#ff3b4a', c3: '#ffb3b9', c4: '#1c0a0d' },
+  frost: { id: 'frost', name: 'Ледяной', price: 600, desc: 'Морозная сталь и голубой лёд', c1: '#2a5f87', c2: '#9be2ff', c3: '#f0fbff', c4: '#102132' },
+  gold: { id: 'gold', name: 'Золото', price: 700, desc: 'Премиальное золотое покрытие', c1: '#8f620f', c2: '#ffd45a', c3: '#fff4c2', c4: '#2a1a08' },
+  admin_rainbow: { id: 'admin_rainbow', name: 'Админ · Радужный перелив', price: 0, admin: true, desc: 'Переливающийся всеми цветами админ-скин', c1: '#ff3b6b', c2: '#5ae8ff', c3: '#ffe36b', c4: '#2a0e3d' }
+};
+const WEAPON_SKIN_ORDER = ['factory', 'sakura', 'neon', 'crimson', 'frost', 'gold'];
+const ADMIN_PASSWORD = '183183';
 const CLAN_EMBLEMS = [
   { id: 's3', label: 'S3' }, { id: 'wolf', label: 'W' }, { id: 'volt', label: 'V' },
   { id: 'king', label: 'K' }, { id: 'raven', label: 'R' }, { id: 'hex', label: 'X' }
@@ -185,6 +196,7 @@ const DEFAULT_SAVE = {
   owned: ['ash'], equipped: 'ash',
   ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
   ownedKnives: ['kitchen_steel'], equippedKnife: 'kitchen_steel',
+  weaponSkins: {}, ownedWeaponSkins: ['factory'], adminUnlocked: false, adminRainbow: false,
   map: 'core', mode: 'online', side: 'ct',
   clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0 },
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
@@ -222,6 +234,20 @@ function loadSave() {
   out.ownedKnives = Array.isArray(s.ownedKnives) ? Array.from(new Set(s.ownedKnives.filter(id => KNIVES[id]))) : ['kitchen_steel'];
   if (!out.ownedKnives.includes('kitchen_steel')) out.ownedKnives.unshift('kitchen_steel');
   out.equippedKnife = KNIVES[s.equippedKnife] && out.ownedKnives.includes(s.equippedKnife) ? s.equippedKnife : 'kitchen_steel';
+  out.ownedWeaponSkins = Array.isArray(s.ownedWeaponSkins) ? Array.from(new Set(s.ownedWeaponSkins.map(String).filter(id => WEAPON_SKINS[id] && !WEAPON_SKINS[id].admin))) : ['factory'];
+  if (!out.ownedWeaponSkins.includes('factory')) out.ownedWeaponSkins.unshift('factory');
+  out.adminUnlocked = !!s.adminUnlocked;
+  out.adminRainbow = !!s.adminRainbow && out.adminUnlocked;
+  out.weaponSkins = {};
+  if (s.weaponSkins && typeof s.weaponSkins === 'object') {
+    for (const wid of Object.keys(s.weaponSkins)) {
+      const sid = String(s.weaponSkins[wid] || 'factory');
+      if (!WEAPONS[wid] || !WEAPON_SKINS[sid]) continue;
+      if (WEAPON_SKINS[sid].admin) { if (!out.adminUnlocked) continue; }
+      else if (!out.ownedWeaponSkins.includes(sid)) continue;
+      out.weaponSkins[wid] = sid;
+    }
+  }
   out.ownedWeapons = Array.isArray(out.ownedWeapons) ? Array.from(new Set(out.ownedWeapons.filter(id => WEAPONS[id]))) : ['rifle'];
   if (!out.ownedWeapons.includes('rifle')) out.ownedWeapons.unshift('rifle');
   if (!out.ownedWeapons.includes('pistol')) out.ownedWeapons.push('pistol');
@@ -850,7 +876,7 @@ function gunSvg(skin, prefix) {
    ========================================================= */
 const Net = (() => {
   let ws = null, status = 'offline', id = null, online = 0;
-  let rooms = { core: 0, port: 0, dunes: 0 };
+  let rooms = { core: 0, port: 0, dunes: 0, sakura: 0 };
   let players = [], lobbyChat = [];
   let lobbies = [], friendIds = [], friendProfiles = [];
   let reconnectTimer = null, shouldRun = false, attempts = 0;
@@ -858,14 +884,27 @@ const Net = (() => {
   const waiters = [];
   const MAX_CHAT = 80;
 
+  function normalizeServerUrl(input) {
+    let raw = String(input || '').trim();
+    if (!raw) return '';
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) raw = (location.protocol === 'https:' ? 'wss://' : 'ws://') + raw.replace(/^\/+/, '');
+    let u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    if (u.protocol === 'http:') u.protocol = 'ws:';
+    else if (u.protocol === 'https:') u.protocol = 'wss:';
+    else if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return '';
+    let p = u.pathname.replace(/\/+$/i, '');
+    if (!p) p = '/ws';
+    else if (!/\/ws$/i.test(p)) p = p + '/ws';
+    u.pathname = p; u.hash = ''; u.search = '';
+    return u.toString().replace(/\/+$/, '');
+  }
   function resolveUrl() {
     const qs = new URLSearchParams(location.search).get('server');
     let raw = String(qs || (SAVE.settings && SAVE.settings.serverUrl) || '').trim();
     if (raw) {
-      if (/^wss?:\/\//i.test(raw)) return raw.replace(/\/+$/, '');
-      if (/^https?:\/\//i.test(raw)) return raw.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/ws';
-      raw = raw.replace(/^\/+/, '');
-      return (location.protocol === 'https:' ? 'wss://' : 'ws://') + raw + '/ws';
+      const norm = normalizeServerUrl(raw);
+      if (norm) return norm;
     }
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
@@ -960,7 +999,7 @@ const Net = (() => {
       selfPres.lobbyMax = r.room.maxPlayers || 6; selfPres.lobbyTarget = r.room.target || 20;
     }
     list.push(selfPres);
-    const counts = { core: 0, port: 0, dunes: 0 };
+    const counts = { core: 0, port: 0, dunes: 0, sakura: 0 };
     const lobMap = new Map();
     for (const [pid, p] of r.peers) {
       if (now - (p.ts || 0) > 12000) { r.peers.delete(pid); continue; }
@@ -1021,7 +1060,7 @@ const Net = (() => {
     friendIds = (SAVE.relayFriends || []).map(String).filter(x => /^\d{8}$/.test(x));
     friendProfiles = (SAVE.relayFriendProfiles || []).filter(x => x && /^\d{8}$/.test(String(x.id || ''))).map(x => Object.assign({}, x));
     rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid]);
-    handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0 }, players: [], lobbies: [],
+    handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0 }, players: [], lobbies: [],
       account: { id: sid, token: 'relay', friends: friendIds.slice(), friendProfiles: friendProfiles.slice() } });
     relayPublishPresence();
     relayStopTimers();
@@ -1379,7 +1418,7 @@ const Net = (() => {
   }
 
   function normRooms(r) {
-    return { core: Number(r && r.core) || 0, port: Number(r && r.port) || 0, dunes: Number(r && r.dunes) || 0 };
+    return { core: Number(r && r.core) || 0, port: Number(r && r.port) || 0, dunes: Number(r && r.dunes) || 0, sakura: Number(r && r.sakura) || 0 };
   }
   function emitUi(evt, data) { if (uiCb) { try { uiCb(evt, data); } catch (e) { console.error(e); } } }
   function setAccount(acc) {

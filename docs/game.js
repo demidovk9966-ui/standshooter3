@@ -20,7 +20,27 @@ function skinPalette(skin) {
   const sk = skin || SKINS.ash;
   return [rgb01(sk.c1, '#39485c'), rgb01(sk.c2, '#4f7396'), rgb01(sk.hi, '#d7e4f2'), [0.075, 0.085, 0.105]];
 }
+function hslToRgb(h, s, l) {
+  h = ((h % 1) + 1) % 1;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => { const k = (n + h * 12) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0), f(8), f(4)];
+}
+function rainbowPalette(seed) {
+  const t = performance.now() * 0.00045;
+  const off = (String(seed || '').length * 17 % 100) / 100;
+  const h = t + off;
+  return [hslToRgb(h, 0.95, 0.55), hslToRgb(h + 0.22, 0.95, 0.68), hslToRgb(h + 0.48, 0.9, 0.80), hslToRgb(h + 0.74, 0.75, 0.16)];
+}
+function weaponPaletteFor(weaponId) {
+  if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow) return rainbowPalette(weaponId || 'weapon');
+  const sid = (SAVE.weaponSkins && SAVE.weaponSkins[weaponId]) || 'factory';
+  const sk = (typeof WEAPON_SKINS !== 'undefined' && WEAPON_SKINS[sid]) || (typeof WEAPON_SKINS !== 'undefined' ? WEAPON_SKINS.factory : null);
+  if (!sk || sk.admin) return [[0.18, 0.23, 0.30], [0.56, 0.65, 0.74], [0.88, 0.92, 0.96], [0.08, 0.10, 0.13]];
+  return [rgb01(sk.c1, '#2f3b4d'), rgb01(sk.c2, '#9fb2c8'), rgb01(sk.c3, '#eef4fb'), rgb01(sk.c4, '#141a22')];
+}
 function knifePalette(k) {
+  if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow) return rainbowPalette('knife' + ((k && k.type) || ''));
   const kn = k || KNIVES.kitchen_steel;
   return [rgb01(kn.c1, '#7c8798'), rgb01(kn.c2, '#dfe7f2'), [0.90, 0.94, 0.99], rgb01(kn.grip, '#202733')];
 }
@@ -150,7 +170,7 @@ function drawHero3D(r, x, y, z, yaw, opts) {
     const wd = WEAPONS[wid];
     const mk = weaponModelKey(wid === 'pistol' ? 'pistol' : wid);
     const isP = (wd && wd.cat === 'pistol') || wid === 'pistol';
-    drawModel(r, mk, wp[0], wp[1] + 0.02 * sc, wp[2] - (isP ? 0.02 : 0.18) * sc, isP ? 0.04 : 0.02, yaw + Math.PI, 0, (isP ? 1.02 : (wd && wd.viewScale || 0.92)) * sc, { palette: skinPalette(skin), hands: false });
+    drawModel(r, mk, wp[0], wp[1] + 0.02 * sc, wp[2] - (isP ? 0.02 : 0.18) * sc, isP ? 0.04 : 0.02, yaw + Math.PI, 0, (isP ? 1.02 : (wd && wd.viewScale || 0.92)) * sc, { palette: weaponPaletteFor(wid), hands: false });
   }
   // Тень под ногами
   r.boxRot(x, 0.015 * sc, z, S(1.05), S(0.03), S(1.05), [0.06, 0.09, 0.13], 0, yaw, 0, 0);
@@ -459,9 +479,16 @@ const Game = (() => {
 
   /* ---------- точка закладки бомбы и поле маршрутов ---------- */
   const BOMB_SITES = { core: { x: 14, z: -12 }, port: { x: 15, z: 0 }, dunes: { x: 14, z: 10 } };
+  function mapBombSites(map) {
+    if (map && Array.isArray(map.sites) && map.sites.length) return map.sites.map(s => ({ id: s.id || 'A', x: s.x, z: s.z }));
+    const pref = (map && BOMB_SITES[map.id]) || { x: 0, z: 0 };
+    return [{ id: 'A', x: pref.x, z: pref.z }];
+  }
   function pickBombSite(map) {
-    const pref = BOMB_SITES[map.id] || { x: 0, z: 0 };
-    if (validSpot(map, pref.x, pref.z, 0.8)) return { x: pref.x, z: pref.z };
+    const list = mapBombSites(map);
+    const picked = list[Math.floor(Math.random() * list.length)] || { id: 'A', x: 0, z: 0 };
+    const pref = picked;
+    if (validSpot(map, pref.x, pref.z, 0.8)) return { id: pref.id || 'A', x: pref.x, z: pref.z };
     let best = null, bd = Infinity;
     for (let dx = -10; dx <= 10; dx += 0.5) {
       for (let dz = -10; dz <= 10; dz += 0.5) {
@@ -471,7 +498,7 @@ const Game = (() => {
         if (d < bd) { bd = d; best = { x, z }; }
       }
     }
-    return best || { x: pref.x, z: pref.z };
+    return best ? { id: pref.id || 'A', x: best.x, z: best.z } : { id: pref.id || 'A', x: pref.x, z: pref.z };
   }
 
   function buildFlowField(map, tx, tz) {
@@ -686,7 +713,7 @@ const Game = (() => {
     state.bots = spawnTeamBots(map, state.mode);
     state.flowField = null;
     if (state.mode === 'bomb') {
-      if (!state.bombSite) state.bombSite = pickBombSite(map);
+      state.bombSite = pickBombSite(map);
       state.flowField = buildFlowField(map, state.bombSite.x, state.bombSite.z);
       if (state.team === 't') state.bombHeld = true;
       else {
@@ -1540,9 +1567,10 @@ const Game = (() => {
     }
 
     if (!onlineMode) {
-      if (state.phase === 'fight' && state.mode === 'bomb' && state.team === 't' && state.bombHeld && !state.dead && state.bombSite) {
-        const dSite = Math.hypot(p.pos.x - state.bombSite.x, p.pos.z - state.bombSite.z);
-        if (dSite <= SITE_RADIUS && k.KeyE && !state.buyOpen) {
+      if (state.phase === 'fight' && state.mode === 'bomb' && state.team === 't' && state.bombHeld && !state.dead) {
+        const nearSite = mapBombSites(state.map).find(s => Math.hypot(p.pos.x - s.x, p.pos.z - s.z) <= SITE_RADIUS);
+        if (nearSite && k.KeyE && !state.buyOpen) {
+          state.bombSite = nearSite;
           state.plantT += dt;
           state.planting = { x: p.pos.x, z: p.pos.z, t: state.plantT, total: PLANT_TIME };
           if (state.plantT >= PLANT_TIME) { plantBomb(p.pos.x, p.pos.z); }
@@ -1983,12 +2011,14 @@ const Game = (() => {
         else if (b.deadT < 7) drawDeadCharacter(renderer, b, b.skin);
       }
       const nowMs = performance.now();
-      if (state.mode === 'bomb' && state.bombSite && (!state.bomb || !state.bomb.planted)) {
-        const s = state.bombSite;
+      if (state.mode === 'bomb' && (!state.bomb || !state.bomb.planted)) {
+        const sites = mapBombSites(state.map);
         const pulse = 0.5 + 0.5 * Math.abs(Math.sin(nowMs * 0.003));
-        renderer.box(s.x, 0.06, s.z, 4.0, 0.08, 4.0, [0.45 * pulse + 0.2, 0.16 * pulse, 0.05], 0, 0.35 + 0.4 * pulse);
-        renderer.box(s.x, 0.12, s.z, 2.0, 0.05, 2.0, [0.98, 0.44, 0.1], 0, 0.7);
-        renderer.box(s.x, 1.6, s.z, 0.09, 3.2, 0.09, [0.98, 0.5, 0.14], 0, 0.55);
+        for (const s of sites) {
+          renderer.box(s.x, 0.06, s.z, 4.0, 0.08, 4.0, [0.45 * pulse + 0.2, 0.16 * pulse, 0.05], 0, 0.35 + 0.4 * pulse);
+          renderer.box(s.x, 0.12, s.z, 2.0, 0.05, 2.0, [0.98, 0.44, 0.1], 0, 0.7);
+          renderer.box(s.x, 1.6, s.z, 0.09, 3.2, 0.09, [0.98, 0.5, 0.14], 0, 0.55);
+        }
       }
       if (state.mode === 'bomb' && state.bomb && state.bomb.planted) {
         const bmb = state.bomb;
@@ -2088,7 +2118,7 @@ const Game = (() => {
     const rx = lerp((isPistol ? 0.02 : 0.015) - kick * 0.035 + dip * 0.55, 0.02, blend) - insP * 0.22;
     const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend) + insP * 0.75;
     const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend) - insP * 0.45;
-    drawModel(R, key, px, py, pz, rx, ry, rz, sc, { palette: pal, hands: true, extraHandsKey: hs });
+    drawModel(R, key, px, py, pz, rx, ry, rz, sc, { palette: weaponPaletteFor(state.weapon), hands: true, extraHandsKey: hs });
     if (state.muzzleFlash > 0 && ads < 0.55) {
       const my = py + (isPistol ? 0.055 : 0.032) * sc;
       const mz = pz - (isPistol ? 0.145 : (w.cat === 'sniper' ? 0.85 : (w.cat === 'heavy' ? 0.72 : 0.58))) * sc;
@@ -2139,6 +2169,20 @@ const Game = (() => {
       const tp = [t.x, (t.crouch ? 1.78 : 2.12), t.z];
       const hp = M4.project(vp, tp, W, H);
       if (!hp || hp[2] > 75 || hp[0] < -80 || hp[0] > W + 80 || hp[1] < -40 || hp[1] > H + 40) continue;
+      // Не показываем ники и полоски сквозь стены: только прямая видимость (без ESP).
+      const eye = state.eyeCache;
+      if (eye && state.map) {
+        const losTo = (pt) => {
+          const dx = pt[0] - eye[0], dy = pt[1] - eye[1], dz = pt[2] - eye[2];
+          const dl = Math.hypot(dx, dy, dz);
+          if (dl < 1.2) return true;
+          const tw = rayWorld(state.map, eye, [dx / dl, dy / dl, dz / dl], dl);
+          return tw >= dl - 0.42;
+        };
+        const topVisible = losTo(tp);
+        const chestVisible = losTo([t.x, t.crouch ? 0.95 : 1.35, t.z]);
+        if (!topVisible && !chestVisible) continue;
+      }
       const w = clamp(280 / hp[2], 28, 78);
       const alpha = clamp(1.75 - hp[2] / 52, 0.32, 1);
       ctx.save();
@@ -2154,6 +2198,21 @@ const Game = (() => {
       const label = (t.clan ? '[' + t.clan + '] ' : '') + (t.name || 'Игрок');
       ctx.fillText(label.slice(0, 24), hp[0], hp[1] - 6);
       ctx.restore();
+    }
+
+    if (state.mode === 'bomb' && state.map && Array.isArray(state.map.sites) && state.map.sites.length && (!state.bomb || !state.bomb.planted)) {
+      for (const s of state.map.sites) {
+        const pt = M4.project(vp, [s.x, 3.3, s.z], W, H);
+        if (!pt || pt[2] > 95 || pt[0] < -60 || pt[0] > W + 60 || pt[1] < -30 || pt[1] > H + 30) continue;
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.font = '800 12px Bahnschrift, Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd6e6';
+        ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 5;
+        ctx.fillText('ПЛЕНТ ' + (s.id || 'A'), pt[0], pt[1]);
+        ctx.restore();
+      }
     }
 
     drawRoundOverlay(ctx, W, H);

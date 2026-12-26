@@ -250,12 +250,12 @@ async function main() {
     let r = await httpGetJson(base + '/health');
     assert.equal(r.status, 200);
     let h = JSON.parse(r.text);
-    assert.deepEqual(h, { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0 } });
+    assert.deepEqual(h, { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0, sakura: 0 } });
     assert.equal(r.headers.get('access-control-allow-origin'), '*');
     assert.match(r.headers.get('content-type'), /application\/json/);
     r = await httpGetJson(base + '/api/status');
     assert.equal(r.status, 200);
-    assert.deepEqual(JSON.parse(r.text), { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0 } });
+    assert.deepEqual(JSON.parse(r.text), { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0, sakura: 0 } });
     r = await httpGetJson(base + '/health');
     ok('/health и /api/status → {ok:true, online:0, rooms:{core:0,port:0,dunes:0}}, CORS *');
 
@@ -318,7 +318,7 @@ async function main() {
     assert.ok(wA.id.length >= 4 && wA.id.length <= 8);
     assert.equal(wA.name, 'Альфа');
     assert.equal(wA.online, 1);
-    assert.deepEqual(wA.rooms, { core: 0, port: 0, dunes: 0 });
+    assert.deepEqual(wA.rooms, { core: 0, port: 0, dunes: 0, sakura: 0 });
     assert.equal(wA.players.length, 1);
     assert.deepEqual(wA.players[0], { id: wA.id, name: 'Альфа', clan: 'AB', level: 7, status: 'lobby', map: null, skin: 'neon' });
     const pA0 = await A.waitFor((m) => m.t === 'presence', 'presence A #1');
@@ -342,7 +342,7 @@ async function main() {
     await B.waitFor((m) => m.t === 'presence' && m.online === 2, 'presence B #1');
     B.id = wB.id;
     h = await waitHealth(base, (x) => x.online === 2, 'online 2');
-    assert.deepEqual(h.rooms, { core: 0, port: 0, dunes: 0 });
+    assert.deepEqual(h.rooms, { core: 0, port: 0, dunes: 0, sakura: 0 });
     ok('hello B (санитизация имени «<Бета>» → «Бета») → welcome online:2, presence с players:[2] у обоих');
 
     // ---------------------------------------------------- join core
@@ -560,7 +560,7 @@ async function main() {
     assert.equal(plA.id, A.id);
     const prA = await A.waitFor((m) => m.t === 'presence' && m.rooms.core === 1, 'presence после leave A');
     assert.equal(prA.online, 2);
-    assert.deepEqual(prA.rooms, { core: 1, port: 0, dunes: 0 });
+    assert.deepEqual(prA.rooms, { core: 1, port: 0, dunes: 0, sakura: 0 });
     assert.equal(prA.players.find((p) => p.id === A.id).status, 'lobby');
     assert.equal(prA.players.find((p) => p.id === A.id).map, null);
     assert.equal(prA.players.find((p) => p.id === B.id).status, 'playing');
@@ -595,10 +595,10 @@ async function main() {
     assert.equal(prAfterA.players.length, 1);
     assert.equal(prAfterA.players[0].id, B.id);
     h = await waitHealth(base, (x) => x.online === 1, 'health online 1');
-    assert.deepEqual(h.rooms, { core: 0, port: 0, dunes: 0 });
+    assert.deepEqual(h.rooms, { core: 0, port: 0, dunes: 0, sakura: 0 });
     await B.close();
     h = await waitHealth(base, (x) => x.online === 0, 'health online 0 после закрытия B');
-    assert.deepEqual(h, { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0 } });
+    assert.deepEqual(h, { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0, sakura: 0 } });
     ok('закрытие A → presence online:1 у B; закрытие B → /health online:0');
 
     // ---------------------------------------------------- лимит комнаты 12
@@ -662,7 +662,7 @@ async function main() {
     await C13.close();
     try { big.ws.terminate(); } catch (_) {}
     h = await waitHealth(base, (x) => x.online === 0 && x.rooms.port === 0, 'health снова пуст после массового выхода', 3000);
-    assert.deepEqual(h, { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0 } });
+    assert.deepEqual(h, { ok: true, online: 0, rooms: { core: 0, port: 0, dunes: 0, sakura: 0 } });
     ok('после закрытия 12 клиентов → health {ok:true, online:0, rooms все 0}');
 
     // ---------------------------------------------------- остановка сервера

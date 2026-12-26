@@ -16,7 +16,7 @@ const shared = require('./src/shared/maps.js');
 const { buildMap, resolveMove, rayWorld, raySphere, rayAABB, pickSpawn, clamp } = shared;
 
 const SRC_DIR = path.join(__dirname, 'src');
-const MAP_IDS = ['core', 'port', 'dunes'];
+const MAP_IDS = ['core', 'port', 'dunes', 'sakura'];
 
 const MAX_PLAYERS = 12;
 const ROUND_TARGET = 20;

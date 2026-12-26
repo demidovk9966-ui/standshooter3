@@ -825,3 +825,4 @@ kbd{display:inline-block;padding:1px 5px;margin:0 2px;border-radius:4px;backgrou
 .buy-bottom-row{display:flex;flex-wrap:wrap;gap:6px}.buy-nade,.buy-support{width:auto;min-width:130px;flex:1}
 @media (max-width:900px){.buy-columns{grid-template-columns:repeat(2,1fr)}.buy-bottom{grid-template-columns:1fr}.side-panel{display:none}.nade-bar{bottom:96px}}
 @media (max-width:560px){.buy-columns{grid-template-columns:1fr}}
+@keyframes adminShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
