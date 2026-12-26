@@ -47,7 +47,7 @@
         <div class="mini-stat"><span>Ваш ранг</span><b id="sideRank">Новобранец</b></div>
         <div class="mini-stat"><span>Побед</span><b id="sideWins">0</b></div>
         <div class="mini-stat"><span>Клан</span><b id="sideClan">—</b></div>
-        <div class="version">v2.9 · STICKERS &amp; CALIBRATION · 2026</div>
+        <div class="version">v2.10 · BLENDER PLAYERS &amp; NEW MAPS · 2026</div>
       </div>
     </aside>
 
@@ -74,7 +74,7 @@
           <div class="profile-id">
             <input id="playerName" class="name-input" maxlength="16" value="Игрок" spellcheck="false" aria-label="Имя игрока">
             <div class="profile-sub">Звание: <b id="rankName">Новобранец</b></div>
-            <div class="profile-sub account-line">ID: <b id="profileAccountId">—</b> <button class="mini-btn" id="profileCopyId" type="button" title="Скопировать ID">Копировать</button></div>
+            <div class="profile-sub account-line">ID: <b id="profileAccountId">—</b> <button class="mini-btn" id="profileCopyId" type="button" title="Скопировать ID">Копировать</button> <button class="mini-btn" id="avatarPickBtn" type="button" title="Загрузить свою аватарку">Сменить аватар</button></div>
             <div class="xp-row"><span>Опыт</span><span id="xpText">0 / 500</span></div>
             <div class="xp-bar"><i id="xpBar"></i></div>
           </div>
@@ -140,8 +140,13 @@
 
     <aside class="right-col">
       <div class="panel news-panel">
-        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.9</span></div>
+        <div class="panel-head"><span>Новости и многое другое</span><span class="chip dim">v2.10</span></div>
         <div class="news-list">
+          <article class="news-item">
+            <div class="news-tag hot">Обновление 2.10</div>
+            <h3>Нормальные игроки и руки из Blender, 4 новые карты, аватарки и клан</h3>
+            <p>Игроки, боты и вы в лобби теперь слеплены из настоящей человекоподобной 3D-модели Blender (15 анимируемых частей): ноги реально шагают, колени сгибаются, руки и корпус двигаются в такт ходьбе. Кисти от первого лица — человеческие руки с пальцами. У каждого ствола своя объёмная модель. Новые большие карты: «Мираж» (заправка с красными бочками — два попадания и взрыв с огнём, как молотов), «Базар», «Депо» и «Крепость» — все с плентами A и B. В профиле можно поставить свою аватарку (видна в профиле и клане), а в клан — добавлять друзей из списка. Боты стали чуть мягче: медленнее реагируют и стреляют менее кучно.</p>
+          </article>
           <article class="news-item">
             <div class="news-tag hot">Обновление 2.9</div>
             <h3>Стикеры, ножи M9 и керамбиты, перчатки и калибровка</h3>
@@ -398,5 +403,6 @@
       <script src="core.js"></script>
 <script src="game.js"></script>
 <script src="ui.js"></script>
+  <input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp" class="hidden-file" aria-hidden="true">
 </body>
 </html>

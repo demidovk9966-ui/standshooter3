@@ -16,6 +16,61 @@ let nameHelloTimer = 0;
 
 function initialOf(name) { return String(name || '?').trim().slice(0, 1).toUpperCase() || '?'; }
 function rarityClass(skin) { return 'rarity-' + skin.rarity; }
+function syncAvatarDom() {
+  const av = $('#avatar'); if (!av) return;
+  let img = av.querySelector('img.avatar-img');
+  const svg = av.querySelector('svg');
+  if (SAVE.avatar) {
+    if (!img) { img = document.createElement('img'); img.className = 'avatar-img'; av.insertBefore(img, av.firstChild); }
+    if (img.getAttribute('src') !== SAVE.avatar) img.src = SAVE.avatar;
+    img.style.display = '';
+    if (svg) svg.style.display = 'none';
+  } else {
+    if (img) img.style.display = 'none';
+    if (svg) svg.style.display = '';
+  }
+}
+function triggerAvatarPick() { const inp = $('#avatarFile'); if (inp) inp.click(); else toast('Поле выбора файла не найдено', 2000, 'bad'); }
+function applyAvatarFile(file) {
+  if (!file) return;
+  if (!/^image\//i.test(file.type || '')) { toast('Выберите изображение (PNG, JPG или WebP)', 2400, 'bad'); return; }
+  if (file.size > 8 * 1024 * 1024) { toast('Файл больше 8 МБ — выберите поменьше', 2400, 'bad'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const cv = document.createElement('canvas'); cv.width = 192; cv.height = 192;
+        const ctx = cv.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 192, 192);
+        SAVE.avatar = cv.toDataURL('image/jpeg', 0.8);
+        saveNow(); renderProfile(); if (HUB_TAB) renderHub();
+        toast('Аватар установлен — виден в профиле и клане', 2400, 'ok');
+      } catch (e) { toast('Не удалось обработать изображение', 2600, 'bad'); }
+    };
+    img.onerror = () => toast('Не удалось прочитать изображение', 2600, 'bad');
+    img.src = String(reader.result || '');
+  };
+  reader.onerror = () => toast('Не удалось прочитать файл', 2400, 'bad');
+  reader.readAsDataURL(file);
+}
+function addClanFriend(id, name) {
+  const clean = String(id || '').replace(/\D/g, '');
+  const nm = String(name || 'Друг').slice(0, 16);
+  SAVE.clan.members = Array.isArray(SAVE.clan.members) ? SAVE.clan.members : [];
+  if (clean && SAVE.clan.members.some(m => String(m.id) === clean)) { toast('Этот друг уже в клане', 2000); return; }
+  if (SAVE.clan.members.length >= 30) { toast('В клане максимум 30 участников', 2200, 'bad'); return; }
+  SAVE.clan.members.push({ id: clean, name: nm });
+  saveNow(); renderHub();
+  toast('Друг добавлен в клан: ' + nm, 2400, 'ok');
+}
+function removeClanFriend(id) {
+  const clean = String(id || '').replace(/\D/g, '');
+  SAVE.clan.members = (SAVE.clan.members || []).filter(m => String(m.id) !== clean);
+  saveNow(); renderHub();
+  toast('Участник убран из клана', 2000);
+}
 function mapOnline(id) {
   if (Net.status !== 'online') return 0;
   return (Net.rooms && Number(Net.rooms[id])) || 0;
@@ -30,6 +85,7 @@ function renderProfile() {
   const nameInput = $('#playerName');
   if (document.activeElement !== nameInput) nameInput.value = s.name;
   $('#avatarLvl').textContent = s.level;
+  syncAvatarDom();
   const cr = compRankOf();
   $('#rankName').textContent = cr ? cr.name : rankOf(s.level);
   $('#sideRank').textContent = cr ? cr.name : rankOf(s.level);
@@ -157,7 +213,11 @@ function renderMaps() {
     port: 'linear-gradient(135deg,#523526,#1d1512)',
     dunes: 'linear-gradient(135deg,#5c4a2b,#241d12)',
     sakura: 'linear-gradient(135deg,#7a3b62,#2a1626)',
-    sandstone: 'linear-gradient(135deg,#8a6234,#2b2013)'
+    sandstone: 'linear-gradient(135deg,#8a6234,#2b2013)',
+    mirage: 'linear-gradient(135deg,#7a4a26,#2a1b10)',
+    bazar: 'linear-gradient(135deg,#7a5030,#2b1b10)',
+    depot: 'linear-gradient(135deg,#3e4c5c,#141b24)',
+    fortress: 'linear-gradient(135deg,#5d5850,#1e1c19)'
   };
   Object.values(MAPS).forEach(m => {
     const btn = document.createElement('button');
@@ -556,8 +616,11 @@ function buySkin(id) {
    ВКЛАДКА «НАСТРОЙКА КЛАНА»
    ========================================================= */
 function clanMembersList() {
-  const arr = [{ name: SAVE.name || 'Игрок', role: 'Лидер', self: true, level: SAVE.level }];
-  for (const f of SAVE.friends) arr.push({ name: f.n, role: 'Боец', level: 1 + Math.floor((f.n || 'x').length % 8) });
+  const arr = [{ name: SAVE.name || 'Игрок', role: 'Лидер', self: true, level: SAVE.level, id: (Net.account && Net.account.id) || '' }];
+  for (const m of (SAVE.clan.members || [])) {
+    const online = (Net.players || []).some(p => p && String(p.id) === String(m.id));
+    arr.push({ name: m.name || 'Друг', role: online ? 'Боец · в сети' : 'Боец', level: 1 + Math.floor((m.name || 'x').length % 8), id: m.id, friend: true });
+  }
   return arr;
 }
 
@@ -571,13 +634,24 @@ function renderClanHub() {
   const emOpts = CLAN_EMBLEMS.map(e => '<button type="button" class="emblem-opt' + (d.emblem === e.id ? ' active' : '') + '" data-emblem="' + e.id + '">' + e.label + '</button>').join('');
   const colOpts = CLAN_COLORS.map(c => '<button type="button" class="color-opt' + (color.toLowerCase() === c.toLowerCase() ? ' active' : '') + '" data-clan-color="' + c + '" style="background:' + c + '" aria-label="Цвет ' + c + '"></button>').join('');
   const membersHtml = members.map((m, i) =>
-    '<div class="clan-member"><div class="clan-emblem tiny">' + esc(initialOf(m.name)) + '</div>' +
-    '<div><b>' + esc(m.name) + '</b><i>Уровень ' + m.level + '</i></div><em>' + m.role + '</em></div>'
+    '<div class="clan-member">' + (m.self && SAVE.avatar ? '<img class="clan-emblem tiny avatar-tiny" src="' + escAttr(SAVE.avatar) + '" alt="Аватар">' : '<div class="clan-emblem tiny">' + esc(initialOf(m.name)) + '</div>') +
+    '<div><b>' + esc(m.name) + '</b><i>Уровень ' + m.level + '</i></div><em>' + m.role + '</em>' +
+    (m.friend ? '<button type="button" class="mini-btn" data-clan-rem="' + escAttr(m.id) + '" title="Убрать из клана">✕</button>' : '') + '</div>'
   ).join('');
+  const clanIds = new Set((SAVE.clan.members || []).map(m => String(m.id)));
+  let allFriends = [];
+  try { allFriends = friendRows(); } catch (e) { allFriends = []; }
+  const cand = allFriends.filter(f => !clanIds.has(String(f.id)));
+  const addFriendsHtml = cand.length
+    ? cand.map(f => '<div class="clan-member"><div class="clan-emblem tiny">' + esc(initialOf(f.name)) + '</div><div><b>' + esc(f.name) + '</b><i>' + (f.online ? 'в сети' : 'не в сети') + ' · ID ' + esc(String(f.id)) + '</i></div><button type="button" class="mini-btn go" data-clan-add="' + escAttr(f.id) + '|' + escAttr(f.name) + '">В клан</button></div>').join('')
+    : '<div class="friend-empty" style="grid-column:1/-1">' + (allFriends.length ? 'Все ваши друзья уже в клане.' : 'Сначала добавьте друзей во вкладке «Друзья» — затем их можно будет добавить в клан здесь.') + '</div>';
+  const leaderEmblem = SAVE.avatar
+    ? '<img class="clan-avatar-img" src="' + escAttr(SAVE.avatar) + '" alt="Аватар клана">'
+    : emblemLabel(d.emblem);
 
   return '<div class="hub-page clan-page" style="--clan:' + color + ';--clan-2:' + lightenHex(color, 0.5) + ';--clan-rgb:' + rgb + '">' +
     '<section class="clan-banner" id="clanBanner">' +
-      '<div class="clan-emblem big" id="clanBigEmblem">' + emblemLabel(d.emblem) + '</div>' +
+      '<div class="clan-emblem big' + (SAVE.avatar ? ' has-avatar' : '') + '" id="clanBigEmblem">' + leaderEmblem + '</div>' +
       '<div class="clan-banner-info">' +
         '<span class="eyebrow">КЛАН-ПРОФИЛЬ · ВИЗИТНАЯ КАРТОЧКА</span>' +
         '<h2 id="clanPreviewName">' + esc((d.name || 'БЕЗЫМЯННЫЙ КЛАН').toUpperCase()) + '</h2>' +
@@ -594,12 +668,12 @@ function renderClanHub() {
         '<div class="field"><label for="clanMotto">Девиз</label><input class="text-field" id="clanMotto" maxlength="64" value="' + escAttr(d.motto || '') + '" placeholder="Например: Один за всех — и пули мимо" autocomplete="off"></div>' +
         '<div class="field"><label>Эмблема</label><div class="emblem-picker">' + emOpts + '</div></div>' +
         '<div class="field"><label>Цвет клана</label><div class="color-picker">' + colOpts + '</div></div>' +
-        '<div class="clan-actions"><button class="primary" id="clanSave">Сохранить клан</button><button class="secondary" id="clanCopy">Скопировать приглашение</button><button class="secondary" id="clanReset">Очистить</button></div>' +
+        '<div class="clan-actions"><button class="primary" id="clanSave">Сохранить клан</button><button class="secondary" id="clanCopy">Скопировать приглашение</button><button class="secondary" id="clanAvatarBtn" type="button">Сменить аватар</button><button class="secondary" id="clanReset">Очистить</button></div>' +
       '</section>' +
       '<section class="card">' +
         '<div class="card-head"><h3>Карточка клана</h3><span>так вас видят друзья</span></div>' +
         '<div class="clan-card" id="clanCard">' +
-          '<div class="clan-emblem big" id="clanCardEmblem">' + emblemLabel(d.emblem) + '</div>' +
+          '<div class="clan-emblem big' + (SAVE.avatar ? ' has-avatar' : '') + '" id="clanCardEmblem">' + leaderEmblem + '</div>' +
           '<h4 id="clanCardName">' + esc((d.name || 'БЕЗЫМЯННЫЙ КЛАН').toUpperCase()) + '</h4>' +
           '<p id="clanCardMotto">' + esc(d.motto || 'Девиз ещё не выбран') + '</p>' +
           '<div class="clan-tags" style="justify-content:center"><span id="clanCardTag">[' + esc(d.tag || 'S3') + ']</span><span>Уровень ' + lvl + '</span></div>' +
@@ -611,7 +685,8 @@ function renderClanHub() {
           '<div class="perk"><i>★</i><b>Метка в бою</b><span>Тег клана [TAG] виден в лобби и в онлайне.</span></div>' +
         '</div>' +
       '</section>' +
-      '<section class="card" style="grid-column:1/-1"><div class="card-head"><h3>Состав клана</h3><span>лидер и друзья из списка</span></div><div class="clan-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">' + membersHtml + '</div></section>' +
+      '<section class="card" style="grid-column:1/-1"><div class="card-head"><h3>Состав клана</h3><span>' + members.length + ' участников · лидер и друзья</span></div><div class="clan-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">' + membersHtml + '</div></section>' +
+      '<section class="card" style="grid-column:1/-1"><div class="card-head"><h3>Добавить друзей в клан</h3><span>друзья из списка друзей</span></div><div class="clan-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">' + addFriendsHtml + '</div></section>' +
     '</div>' +
   '</div>';
 }
@@ -646,8 +721,8 @@ function updateClanPreviewDom() {
   set('clanPreviewName', name); set('clanCardName', name);
   set('clanPreviewMotto', motto); set('clanCardMotto', motto);
   set('clanPreviewTag', tag); set('clanCardTag', tag);
-  $$('.clan-emblem.big', page).forEach(el => { el.textContent = emblem; });
-  $$('.clan-member .clan-emblem.tiny', page).forEach(el => { el.textContent = emblem; });
+  $$('.clan-emblem.big', page).forEach(el => { if (!el.querySelector('img')) el.textContent = emblem; });
+  $$('.clan-member .clan-emblem.tiny', page).forEach(el => { if (!el.querySelector('img')) el.textContent = emblem; });
 }
 
 function saveClan() {
@@ -1302,6 +1377,9 @@ function bindHubEvents() {
       }
       return;
     }
+    if (t.id === 'avatarPickBtn' || t.id === 'clanAvatarBtn') { triggerAvatarPick(); return; }
+    if (t.dataset.clanAdd) { const pr = String(t.dataset.clanAdd).split('|'); addClanFriend(pr[0], pr.slice(1).join('|')); return; }
+    if (t.dataset.clanRem) { removeClanFriend(t.dataset.clanRem); return; }
     if (t.dataset.knifeBuy) { shopBuyKnife(t.dataset.knifeBuy); return; }
     if (t.dataset.knifeEquip) { shopEquipKnife(t.dataset.knifeEquip); return; }
     if (t.dataset.stickerBuy) { shopBuySticker(t.dataset.stickerBuy); return; }
@@ -1458,6 +1536,8 @@ function boot() {
   bindFriendCtx();
 
   $('#btnDaily').addEventListener('click', claimDaily);
+  const avPick = $('#avatarPickBtn'); if (avPick) avPick.addEventListener('click', triggerAvatarPick);
+  const avFile = $('#avatarFile'); if (avFile) avFile.addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) applyAvatarFile(f); e.target.value = ''; });
 
   $$('#modeSwitch button').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
   $$('#sideSwitch button').forEach(btn => btn.addEventListener('click', () => {

@@ -73,11 +73,11 @@ function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
   // Левая рука, нарисованная на правой стороне: зеркалим кисти по X, чтобы большие пальцы смотрели внутрь
   const mirror = opts.mirrorHands ? -1 : 1;
   const baseHands = mirror === -1 ? M4.modelEuler(M4.create(), x, y, z, s * -1, s, s, rx || 0, ry || 0, rz || 0) : baseRoot;
-  const glove = opts.glove || null;
+  const glove = opts.glove && !opts.handsNoGlove ? opts.glove : null;
   let drew = false;
   for (const p of data.parts) {
     const isHands = p.viewOnly || p.name === 'hands';
-    if (p.viewOnly && !opts.hands) continue;
+    if (p.viewOnly && (!opts.hands || opts.replaceHands)) continue;
     // кисти не участвуют в вертушке ножа — вращается только сам нож вокруг шарнира в руке
     let mat = isHands ? baseHands : root;
     const lp = opts.parts && opts.parts[p.name];
@@ -89,7 +89,7 @@ function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
     if (isHands && glove) { r.setPalette(glove[0], glove[1], glove[2], glove[3]); if (r.drawModelPart(key, p, mat, glove.tint)) drew = true; if (pal) r.setPalette(pal[0], pal[1], pal[2], pal[3]); }
     else if (r.drawModelPart(key, p, mat)) drew = true;
   }
-  if (opts.extraHandsKey && opts.hands && !data.parts.some(p => p.viewOnly)) {
+  if (opts.extraHandsKey && opts.hands && (opts.replaceHands || !data.parts.some(p => p.viewOnly))) {
     const hd = window.SS3_MODELS && window.SS3_MODELS[opts.extraHandsKey];
     const hp = hd && hd.parts.find(p => p.viewOnly || p.name === 'hands');
     if (hp) {
@@ -135,137 +135,115 @@ function weaponStickersFor(weaponId) {
 }
 
 /* ---------- 3D-герой (используется в лобби и в бою) ---------- */
+function playerPalette(opts, skin) {
+  const flash = !!opts.flash;
+  const isDed = skin.id === 'ded_moroz', isSneg = skin.id === 'snegurochka', isElf = skin.id === 'elf';
+  if (flash) return [[1, 0.72, 0.5], [0.82, 0.48, 0.3], [1, 0.88, 0.76], [0.75, 0.45, 0.28]];
+  if (isDed) return [[0.66, 0.055, 0.085], [0.12, 0.08, 0.08], [1.0, 0.82, 0.72], [0.95, 0.94, 0.92]];
+  if (isSneg) return [[0.12, 0.36, 0.68], [0.08, 0.16, 0.30], [0.98, 0.86, 0.80], [0.92, 0.96, 1.0]];
+  if (isElf) return [[0.10, 0.44, 0.20], [0.07, 0.22, 0.12], [0.98, 0.82, 0.72], [0.96, 0.78, 0.24]];
+  if (opts.team === 'ct') return [[0.16, 0.29, 0.45], [0.10, 0.14, 0.21], [0.66, 0.50, 0.40], [0.11, 0.14, 0.19]];
+  if (opts.team === 't') return [[0.52, 0.25, 0.13], [0.19, 0.16, 0.13], [0.66, 0.50, 0.40], [0.12, 0.11, 0.10]];
+  const c = hexToRgb(skin.c2).map(v => v / 255);
+  return [[Math.min(1, c[0] * 0.8 + 0.05), Math.min(1, c[1] * 0.7 + 0.06), Math.min(1, c[2] * 0.7 + 0.08)], [0.13, 0.16, 0.22], [0.66, 0.50, 0.40], [0.10, 0.12, 0.16]];
+}
+const PLAYER_PIV = {
+  torso: [0, 1.03, 0], head: [0, 1.46, 0],
+  arm_r_upper: [0.25, 1.40, 0], arm_r_lower: [0.288, 1.12, -0.022], hand_r: [0.272, 0.87, -0.115],
+  arm_l_upper: [-0.25, 1.40, 0], arm_l_lower: [-0.288, 1.12, -0.022], hand_l: [-0.272, 0.87, -0.115],
+  leg_r_upper: [0.115, 0.945, 0], leg_r_lower: [0.118, 0.535, -0.012], foot_r: [0.115, 0.10, -0.02],
+  leg_l_upper: [-0.115, 0.945, 0], leg_l_lower: [-0.118, 0.535, -0.012], foot_l: [-0.115, 0.10, -0.02]
+};
+const PLAYER_CHAIN = {
+  torso: ['torso'], head: ['torso', 'head'],
+  arm_r_upper: ['torso', 'arm_r_upper'], arm_r_lower: ['torso', 'arm_r_upper', 'arm_r_lower'], hand_r: ['torso', 'arm_r_upper', 'arm_r_lower', 'hand_r'],
+  arm_l_upper: ['torso', 'arm_l_upper'], arm_l_lower: ['torso', 'arm_l_upper', 'arm_l_lower'], hand_l: ['torso', 'arm_l_upper', 'arm_l_lower', 'hand_l'],
+  leg_r_upper: ['leg_r_upper'], leg_r_lower: ['leg_r_upper', 'leg_r_lower'], foot_r: ['leg_r_upper', 'leg_r_lower', 'foot_r'],
+  leg_l_upper: ['leg_l_upper'], leg_l_lower: ['leg_l_upper', 'leg_l_lower'], foot_l: ['leg_l_upper', 'leg_l_lower', 'foot_l']
+};
+function m4Mul(a, b) { const o = M4.create(); M4.mul(o, a, b); return o; }
+function m4T(p) { return M4.modelEuler(M4.create(), p[0], p[1], p[2], 1, 1, 1, 0, 0, 0); }
+function m4R(x, y, z) { return M4.modelEuler(M4.create(), 0, 0, 0, 1, 1, 1, x || 0, y || 0, z || 0); }
+function jointMat(base, p, ang) {
+  let m = m4Mul(base, m4T(p));
+  m = m4Mul(m, m4R(ang[0], ang[1], ang[2]));
+  m = m4Mul(m, m4T([-p[0], -p[1], -p[2]]));
+  return m;
+}
 function drawHero3D(r, x, y, z, yaw, opts) {
   opts = opts || {};
+  const data = window.SS3_MODELS && window.SS3_MODELS.player;
   const skin = SKINS[opts.skin] || SKINS.ash;
-  let ar, ag, ab;
-  if (opts.team === 'ct') { ar = 0.20; ag = 0.78; ab = 0.98; }
-  else if (opts.team === 't') { ar = 0.98; ag = 0.32; ab = 0.16; }
-  else { const c = hexToRgb(skin.c2).map(v => v / 255); ar = c[0]; ag = c[1]; ab = c[2]; }
-  const flash = !!opts.flash;
-  const cr = opts.crouch ? 0.72 : 1;
   const sc = opts.scale || 1;
-  const isDed = skin.id === 'ded_moroz';
-  const isSneg = skin.id === 'snegurochka';
-  const isElf = skin.id === 'elf';
-  const festive = isDed || isSneg || isElf;
-  const coat = isDed ? [0.66, 0.055, 0.085] : (isSneg ? [0.12, 0.36, 0.68] : [0.10, 0.44, 0.20]);
-  const fur = [0.96, 0.95, 0.92];
-  const goldTrim = [0.96, 0.78, 0.24];
-  const body = flash ? [1, 0.72, 0.5] : (festive ? coat : [0.19, 0.24, 0.33]);
-  const dark = flash ? [0.82, 0.48, 0.3] : (festive ? [0.08, 0.07, 0.09] : [0.10, 0.13, 0.19]);
-  const vest = flash ? [1, 0.8, 0.62] : (festive ? fur : [0.27, 0.33, 0.43]);
-  const accent = flash ? [1, 0.92, 0.75] : (festive ? goldTrim : [ar, ag, ab]);
-  const skinCol = flash ? [1, 0.88, 0.76] : (isDed ? [1.0, 0.82, 0.72] : [0.66, 0.50, 0.40]);
-  const glove = flash ? [1, 0.85, 0.7] : (festive ? [0.07, 0.07, 0.09] : [0.08, 0.10, 0.13]);
-  const scarf = (opts.winter || festive) ? (isSneg ? [0.94, 0.97, 1.0] : [0.78, 0.10, 0.13]) : [0.32, 0.16, 0.10];
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const bob = opts.anim ? Math.sin(opts.anim) * 0.015 : 0;
-  const S = (v) => v * sc;
-  const P = (lx, ly, lz) => [x + (cy * lx + sy * lz) * sc, y + ly * sc, z + (-sy * lx + cy * lz) * sc];
-
-  // Ноги: бедро, голень, ботинок
-  const stride = opts.walk ? Math.sin(opts.walk) * 0.12 : 0;
-  for (const side of [-1, 1]) {
-    const fx = side * 0.17, off = side * stride;
-    let p = P(fx, 0.79 * cr, off);
-    r.boxRot(p[0], p[1], p[2], S(0.23), S(0.43 * cr), S(0.25), [0.15, 0.19, 0.27], 0, yaw, 0, 0);
-    p = P(fx, 0.39 * cr, off * 0.4);
-    r.boxRot(p[0], p[1], p[2], S(0.21), S(0.42 * cr), S(0.23), dark, 0, yaw, 0, 0);
-    p = P(fx, 0.09 * cr, off * 0.3 + 0.08);
-    r.boxRot(p[0], p[1], p[2], S(0.26), S(0.18), S(0.38), [0.06, 0.075, 0.10], 0, yaw, 0, 0);
-  }
-  // Таз, корпус, разгрузка, ремень
-  let p = P(0, 0.92 * cr + bob, 0);
-  r.boxRot(p[0], p[1], p[2], S(0.56), S(0.20), S(0.33), dark, 0, yaw, 0, 0);
-  p = P(0, 1.20 * cr + bob, 0);
-  r.boxRot(p[0], p[1], p[2], S(0.64), S(0.56 * cr), S(0.37), body, 0, yaw, 0, 0);
-  p = P(0, 1.26 * cr + bob, 0.015);
-  r.boxRot(p[0], p[1], p[2], S(0.69), S(0.40 * cr), S(0.43), vest, 0, yaw, 0, 0);
-  p = P(0, 1.10 * cr + bob, 0.015);
-  r.boxRot(p[0], p[1], p[2], S(0.70), S(0.075), S(0.44), accent, 0, yaw, 0, 0.25);
-  // Покет-подсумки
-  for (const bx of [-0.22, 0.0, 0.22]) {
-    p = P(bx, 1.30 * cr + bob, 0.23);
-    r.boxRot(p[0], p[1], p[2], S(0.16), S(0.15 * cr), S(0.06), [0.14, 0.17, 0.23], 0, yaw, 0, 0);
-  }
-  // Шея и голова
-  p = P(0, 1.54 * cr + bob, 0);
-  r.boxRot(p[0], p[1], p[2], S(0.18), S(0.12), S(0.18), skinCol, 0, yaw, 0, 0);
-  p = P(0, 1.69 * cr + bob, 0);
-  r.boxRot(p[0], p[1], p[2], S(0.28), S(0.27), S(0.28), skinCol, 0, yaw, 0, 0);
-  // Зимняя шапка/шлем и визор
-  p = P(0, 1.81 * cr + bob, 0);
-  r.boxRot(p[0], p[1], p[2], S(0.34), S(0.16), S(0.34), opts.winter ? [0.16, 0.20, 0.28] : dark, 0, yaw, 0, 0);
-  if (opts.winter) {
-    p = P(0, 1.90 * cr + bob, 0);
-    r.boxRot(p[0], p[1], p[2], S(0.13), S(0.10), S(0.13), [0.86, 0.9, 0.96], 0, yaw, 0, 0.15);
-  }
-  p = P(0, 1.69 * cr + bob, 0.145);
-  r.boxRot(p[0], p[1], p[2], S(0.25), S(0.095), S(0.05), [0.08, 0.13, 0.19], 0, yaw, 0, 0.25);
-  // Шарф (зимний)
-  p = P(0, 1.48 * cr + bob, 0.04);
-  r.boxRot(p[0], p[1], p[2], S(0.36), S(0.11), S(0.36), scarf, 0, yaw, 0, 0);
-  p = P(0.19, 1.30 * cr + bob, 0.16);
-  r.boxRot(p[0], p[1], p[2], S(0.11), S(0.34), S(0.09), scarf, 0.1, yaw, 0, 0);
-  if (festive) {
-    p = P(0, 1.08 * cr + bob, 0.04);
-    r.boxRot(p[0], p[1], p[2], S(0.72), S(0.12), S(0.46), fur, 0, yaw, 0, 0);
-    p = P(0, 1.46 * cr + bob, 0.04);
-    r.boxRot(p[0], p[1], p[2], S(0.52), S(0.15), S(0.46), fur, 0, yaw, 0, 0);
-    if (isDed) {
-      p = P(0, 1.57 * cr + bob, 0.17);
-      r.boxRot(p[0], p[1], p[2], S(0.25), S(0.21), S(0.13), [0.96, 0.96, 0.98], 0, yaw, 0, 0);
-      p = P(0, 1.37 * cr + bob, 0.14);
-      r.boxRot(p[0], p[1], p[2], S(0.17), S(0.22), S(0.11), [0.96, 0.96, 0.98], 0, yaw, 0, 0);
-      p = P(0, 1.94 * cr + bob, 0);
-      r.boxRot(p[0], p[1], p[2], S(0.37), S(0.22), S(0.37), coat, 0, yaw, 0, 0);
-      p = P(0, 1.80 * cr + bob, 0.02);
-      r.boxRot(p[0], p[1], p[2], S(0.41), S(0.08), S(0.41), fur, 0, yaw, 0, 0);
-      p = P(0.17, 2.07 * cr + bob, 0.03);
-      r.boxRot(p[0], p[1], p[2], S(0.12), S(0.12), S(0.12), fur, 0, yaw, 0, 0);
-    } else if (isSneg) {
-      p = P(0, 1.93 * cr + bob, 0);
-      r.boxRot(p[0], p[1], p[2], S(0.34), S(0.20), S(0.34), coat, 0, yaw, 0, 0);
-      p = P(0, 1.80 * cr + bob, 0.02);
-      r.boxRot(p[0], p[1], p[2], S(0.39), S(0.07), S(0.39), fur, 0, yaw, 0, 0);
-      p = P(0, 1.50 * cr + bob, 0.16);
-      r.boxRot(p[0], p[1], p[2], S(0.18), S(0.26), S(0.10), [0.97, 0.90, 0.72], 0, yaw, 0, 0);
-    } else {
-      p = P(0, 1.96 * cr + bob, 0);
-      r.boxRot(p[0], p[1], p[2], S(0.32), S(0.20), S(0.32), coat, 0, yaw, 0, 0);
-      p = P(0, 1.83 * cr + bob, 0.02);
-      r.boxRot(p[0], p[1], p[2], S(0.37), S(0.07), S(0.37), goldTrim, 0, yaw, 0, 0);
-      p = P(0.15, 2.09 * cr + bob, 0);
-      r.boxRot(p[0], p[1], p[2], S(0.10), S(0.10), S(0.10), goldTrim, 0, yaw, 0, 0);
-    }
-  }
-  // Руки: плечо, предплечье, кисть
-  const armSwing = opts.walk ? Math.sin(opts.walk) * 0.16 : 0;
-  for (const side of [-1, 1]) {
-    const ax = side * 0.42, sw = side * armSwing;
-    p = P(ax, 1.37 * cr + bob, sw * 0.4);
-    r.boxRot(p[0], p[1], p[2], S(0.19), S(0.34), S(0.21), body, sw * 0.5, yaw, side * 0.12, 0);
-    p = P(ax + side * 0.03, 1.10 * cr + bob, sw * 0.8 + 0.12);
-    r.boxRot(p[0], p[1], p[2], S(0.16), S(0.32), S(0.18), glove, sw * 0.8, yaw, side * 0.08, 0);
-  }
-  // Оружие в руках: настоящие 3D-модели из Blender
+  const crouch = !!opts.crouch;
   const wid = opts.weapon || 'rifle';
-  const wp = P(0.27, 1.15 * cr + bob, 0.34);
-  if (wid === 'knife') {
+  const holdGun = wid !== 'knife';
+  const walkPhase = opts.walk || 0;
+  const movingK = opts.moving != null ? (opts.moving ? 1 : 0) : (opts.walk ? 1 : 0);
+  const A = movingK;
+  const now = performance.now() * 0.001;
+  const sw = Math.sin(walkPhase), cw = Math.cos(walkPhase);
+  const cr = crouch ? 1 : 0;
+  const hipR = sw * 0.66 * A + cr * 0.70;
+  const hipL = -sw * 0.66 * A + cr * 0.70;
+  const kneeR = -Math.max(0, cw) * 1.0 * A - 0.08 - cr * 1.05;
+  const kneeL = -Math.max(0, -cw) * 1.0 * A - 0.08 - cr * 1.05;
+  const footR = -(hipR + kneeR) * 0.62 + Math.max(0, sw) * 0.18 * A;
+  const footL = -(hipL + kneeL) * 0.62 + Math.max(0, -sw) * 0.18 * A;
+  let shR, elR, shL, elL;
+  if (holdGun) {
+    shR = 0.92 + sw * 0.06 * A; elR = 0.74;
+    shL = 1.12 - sw * 0.05 * A; elL = 0.96;
+  } else {
+    shR = -sw * 0.52 * A + 0.16; elR = 0.28 + Math.max(0, -sw) * 0.35 * A;
+    shL = sw * 0.52 * A + 0.16; elL = 0.28 + Math.max(0, sw) * 0.35 * A;
+  }
+  if (crouch) { shR += 0.10; shL += 0.10; }
+  const idle = A ? 0 : Math.sin(now * 1.7 + (x + z) * 0.6) * 0.02;
+  const torsoRx = 0.035 + A * 0.10 + cr * 0.22 + idle;
+  const torsoRz = -sw * 0.045 * A;
+  const headRx = -0.05 - A * 0.05 - cr * 0.16;
+  const ang = {
+    torso: [torsoRx, 0, torsoRz], head: [headRx, 0, 0],
+    arm_r_upper: [shR, 0, 0.14], arm_r_lower: [elR, 0, 0], hand_r: [0, 0, 0],
+    arm_l_upper: [shL, 0, -0.14], arm_l_lower: [elL, 0, 0], hand_l: [0, 0, 0],
+    leg_r_upper: [hipR, 0, 0], leg_r_lower: [kneeR, 0, 0], foot_r: [footR, 0, 0],
+    leg_l_upper: [hipL, 0, 0], leg_l_lower: [kneeL, 0, 0], foot_l: [footL, 0, 0]
+  };
+  const bob = A ? Math.abs(sw) * 0.045 * sc : idle * 0.4;
+  const baseY = y + (crouch ? -0.22 * sc : 0) + bob;
+  if (!data || !r || !r.ok) return;
+  const pal = playerPalette(opts, skin);
+  r.setPalette(pal[0], pal[1], pal[2], pal[3]);
+  const root = M4.modelEuler(M4.create(), x, baseY, z, sc, sc, sc, 0, -yaw, 0);
+  for (const part of data.parts) {
+    let mat = root;
+    const chain = PLAYER_CHAIN[part.name];
+    if (chain) for (const jn of chain) mat = jointMat(mat, PLAYER_PIV[jn], ang[jn] || [0, 0, 0]);
+    r.drawModelPart('player', part, mat);
+  }
+  // Оружие в руках: своя объёмная модель для каждого ствола
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const wpLocal = holdGun ? [0.235, 1.20, -0.30] : [0.265, 0.90, -0.17];
+  const wx = x + (cs * wpLocal[0] - sn * wpLocal[2]) * sc;
+  const wy = baseY + wpLocal[1] * sc;
+  const wz = z + (sn * wpLocal[0] + cs * wpLocal[2]) * sc;
+  if (!holdGun) {
     const k = KNIVES[opts.knife] || KNIVES.kitchen_steel;
-    drawKnife3D(r, wp[0], wp[1], wp[2], yaw, k, 0, opts.anim || 0, 1);
+    drawKnife3D(r, wx, wy, wz, -yaw, k, 0, opts.anim || walkPhase || 0, 1.0 * sc);
   } else {
     const wd = WEAPONS[wid];
     const mk = weaponModelKey(wid === 'pistol' ? 'pistol' : wid);
     const isP = (wd && wd.cat === 'pistol') || wid === 'pistol';
-    drawModel(r, mk, wp[0], wp[1] + 0.02 * sc, wp[2] - (isP ? 0.02 : 0.18) * sc, isP ? 0.04 : 0.02, yaw + Math.PI, 0, (isP ? 1.02 : (wd && wd.viewScale || 0.92)) * sc, {
+    const gscale = (isP ? 1.0 : (wd && wd.viewScale || 0.92)) * 0.98 * sc;
+    const rxc = (isP ? 0.05 : 0.02) + torsoRx * 0.5;
+    drawModel(r, mk, wx, wy, wz, rxc, -yaw, -0.06, gscale, {
       palette: weaponPaletteById(wid, opts.wskin), hands: false,
       stickers: Array.isArray(opts.stickers) ? opts.stickers : (opts.remote ? [] : weaponStickersFor(wid)), isPistol: isP
     });
   }
   // Тень под ногами
-  r.boxRot(x, 0.015 * sc, z, S(1.05), S(0.03), S(1.05), [0.06, 0.09, 0.13], 0, yaw, 0, 0);
+  r.boxRot(x, 0.015 * sc, z, 1.05 * sc, 0.03, 1.05 * sc, [0.06, 0.09, 0.13], 0, 0, 0, 0);
 }
 
 /* ---------- 3D-нож из Blender: кухонный, бабочка (шарнирные рукояти), керамбит, M9 ---------- */
@@ -278,14 +256,14 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
     // В покое бабочка открыта в руке; при осмотре/ударе рукояти складываются и нож делает оборот.
     const idle = spin ? Math.sin(spin * 1.3) * 0.035 : 0;
     const splay = 0.12 + idle + sw * 0.5;
-    return drawModel(r, key, x, y, z, 0.32, yaw + Math.PI, 0, sc * 1.05, {
+    return drawModel(r, key, x, y, z, 0.32, yaw, 0, sc * 1.05, {
       palette: pal, hands: false, spinZ: sw * 2.6,
       parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }
     });
   }
   if (k.type === 'm9') {
     const rx = 0.34 - sw * 1.2 + (spin ? Math.sin(spin * 1.4) * 0.12 : 0);
-    const mat = drawModel(r, key, x, y, z, rx, yaw + Math.PI, 0.2, sc * 1.3, { palette: pal, hands: false });
+    const mat = drawModel(r, key, x, y, z, rx, yaw, 0.2, sc * 1.3, { palette: pal, hands: false });
     if (mat && r.boxMat) {
       const dark = [0.10, 0.12, 0.15];
       r.boxMat(mat, 0, 0.05, 0.02, 0.16, 0.045, 0.07, dark, 0.1);
@@ -294,7 +272,7 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
     return mat;
   }
   const rx = (k.type === 'karambit' ? 0.18 : 0.32) - sw * 1.1;
-  return drawModel(r, key, x, y, z, rx, yaw + Math.PI, 0.22, sc * 0.95, { palette: pal, hands: false });
+  return drawModel(r, key, x, y, z, rx, yaw, 0.22, sc * 0.95, { palette: pal, hands: false });
 }
 
 /* ---------- Зимняя 3D-сцена лобби с игроком в центре ---------- */
@@ -540,10 +518,10 @@ const Game = (() => {
     return {
       id, name, team, x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(lookX - x, lookZ - z),
       hp: 100, maxHp: 100, alive: true, deadT: 0, hitFlash: 0,
-      fireCd: rnd(0.3, 0.7), react: rnd(0.12, 0.32), strafe: Math.random() < 0.5 ? 1 : -1,
-      speed: 3.3 + Math.random() * 1.3, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
+      fireCd: rnd(0.4, 0.8), react: rnd(0.22, 0.52), strafe: Math.random() < 0.5 ? 1 : -1,
+      speed: 3.0 + Math.random() * 1.0, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
       jumpVy: 0, onGround: true, jumpCd: rnd(0.6, 1.8), crouch: false, crouchT: rnd(0.5, 1.5),
-      burstLeft: 0, burstCd: rnd(0.1, 0.5), aimErr: rnd(0.02, 0.12),
+      burstLeft: 0, burstCd: rnd(0.2, 0.6), aimErr: rnd(0.02, 0.12),
       skin: 'ded_moroz',
       weapon: weapons[(idx + id) % weapons.length],
       kills: 0, deaths: 0, money: 800 + idx * 450,
@@ -755,6 +733,7 @@ const Game = (() => {
     clearTimeout(state.interTimer); clearTimeout(state.roundToastTimer);
     state.mapId = mapId;
     state.map = buildMap(mapId);
+    if (state.map && state.map.boxes) for (const bx of state.map.boxes) if (bx.kind === 'barrel') { bx.dead = false; bx.hp = 2; }
     const IMODES = ['bomb', 'allies', 'tsarev', 'duel'];
     state.mode = opts.mode === 'online' ? 'online' : (IMODES.includes(opts.mode) ? opts.mode : 'tdm');
     state.gameMode = state.mode;
@@ -1386,6 +1365,34 @@ const Game = (() => {
     p.vy = 5.35; p.onGround = false; Sound.jump();
   }
 
+  function damageBarrel(bx, pos) {
+    if (!bx || bx.dead) return;
+    bx.hp = (bx.hp == null ? 2 : bx.hp) - 1;
+    addImpact(pos || [bx.x, 0.8, bx.z], 'spark');
+    if (bx.hp > 0) {
+      Sound.hit();
+      addPopup([bx.x, 1.7, bx.z], 'БОЧКА: ЕЩЁ 1 ВЫСТРЕЛ', 'dmg');
+      return;
+    }
+    bx.dead = true;
+    state.fires.push({ x: bx.x, z: bx.z, r: 4.2, t: 0, dur: 8, tick: 0 });
+    state.shake = Math.min(1, (state.shake || 0) + 0.9);
+    Sound.shot(true);
+    addPopup([bx.x, 1.9, bx.z], 'ВЗРЫВ!', 'head');
+    feed('<b>БОЧКА ВЗОРВАЛАСЬ</b> — огонь как молотов', false);
+    for (let i = 0; i < 10; i++) addImpact([bx.x + rnd(-1.6, 1.6), 0.4 + rnd(0, 1.8), bx.z + rnd(-1.6, 1.6)], 'spark');
+    for (const bot of state.bots) {
+      if (!bot.alive) continue;
+      const d = Math.hypot(bot.x - bx.x, bot.z - bx.z);
+      if (d <= 4.0) damageBot(bot, Math.max(12, Math.round(60 * (1 - d / 4.0 * 0.7))), false, true);
+    }
+    const pl = state.player;
+    if (pl && !state.dead && state.mode !== 'online') {
+      const d = Math.hypot(pl.pos.x - bx.x, pl.pos.z - bx.z);
+      if (d <= 4.0) hurtPlayer(Math.max(8, Math.round(45 * (1 - d / 4.0 * 0.7))));
+    }
+  }
+
   function damageBot(b, dmg, head, byPlayer) {
     if (!b || !b.alive) return;
     if (state.mode !== 'online' && state.phase !== 'fight') return;
@@ -1812,6 +1819,7 @@ const Game = (() => {
     for (const rp of state.remotes.values()) {
       rp.hitFlash = Math.max(0, rp.hitFlash - dt);
       if (!rp.alive) { rp.deadT += dt; continue; }
+      const prevX = rp.x, prevZ = rp.z;
       const jump = Math.hypot(rp.tx - rp.x, rp.tz - rp.z) > 7;
       if (jump) { rp.x = rp.tx; rp.z = rp.tz; rp.y = rp.ty; rp.yaw = rp.tyaw; }
       else {
@@ -1820,6 +1828,9 @@ const Game = (() => {
         rp.y = lerp(rp.y, rp.ty, Math.min(1, dt * 13));
         rp.yaw = lerpAngle(rp.yaw, rp.tyaw, Math.min(1, dt * 15));
       }
+      const rpMoved = Math.hypot(rp.x - prevX, rp.z - prevZ);
+      rp.walk = (rp.walk || 0) + rpMoved * 2.6;
+      rp.moving = rpMoved > dt * 0.5;
     }
 
     if (!onlineMode) {
@@ -1861,9 +1872,14 @@ const Game = (() => {
       while (remaining > 0 && !dead && b.traveled < b.maxDist) {
         const step = Math.min(remaining, 2.0);
         const o = [b.x, b.y, b.z], d = [b.dx, b.dy, b.dz];
-        let bestT = null, hitBot = null, head = false;
+        let bestT = null, hitBot = null, head = false, hitBarrel = null;
         const tw = rayWorld(map, o, d, step + 0.03);
         if (tw < step + 0.03) bestT = tw;
+        for (const bx of map.boxes) {
+          if (bx.kind !== 'barrel' || bx.dead) continue;
+          const tb = rayAABB(o, d, [bx.x - bx.w / 2, 0, bx.z - bx.d / 2], [bx.x + bx.w / 2, bx.h, bx.z + bx.d / 2]);
+          if (tb != null && tb <= step + 0.03 && (bestT == null || tb <= bestT + 0.03)) { bestT = tb; hitBarrel = bx; }
+        }
         if (state.mode !== 'online') {
           for (const bot of state.bots) {
             if (!bot.alive || bot.team === state.team) continue;
@@ -1882,6 +1898,8 @@ const Game = (() => {
             addImpact(hp, 'blood');
             const dmg = head ? (b.headDmg || 100) : (b.dmg || 32);
             damageBot(hitBot, dmg, head, true);
+          } else if (hitBarrel) {
+            damageBarrel(hitBarrel, hp);
           } else {
             addImpact(hp, 'spark');
           }
@@ -1917,7 +1935,7 @@ const Game = (() => {
       const dx = tx - ex, dy = ty - ey, dz = tz - ez;
       const dl = Math.hypot(dx, dy, dz) || 1;
       const d2 = Math.hypot(tx - b.x, tz - b.z);
-      if (d2 > 42) return;
+      if (d2 > 36) return;
       const tw = rayWorld(map, [ex, ey, ez], [dx / dl, dy / dl, dz / dl], dl);
       const los = tw >= dl - 0.45;
       const score = d2 + (los ? 0 : 30);
@@ -1945,10 +1963,10 @@ const Game = (() => {
     const end = [muzzle[0] + d2[0] * tw, muzzle[1] + d2[1] * tw, muzzle[2] + d2[2] * tw];
     state.tracers.push({ a: muzzle, b: end, t: 0.16, max: 0.16, enemy: b.team === 't', seed: Math.random() * 100 });
     Sound.enemyShot(dist);
-    const chance = clamp(0.82 - dist * 0.011, 0.34, 0.72);
+    const chance = clamp(0.68 - dist * 0.012, 0.22, 0.56);
     if (tw >= l2 - 0.4 && Math.random() < chance) {
       const wd = WEAPONS[b.weapon];
-      const dmg = Math.max(14, Math.round((wd ? wd.damage : 28) * rnd(0.55, 0.85)));
+      const dmg = Math.max(12, Math.round((wd ? wd.damage : 28) * rnd(0.42, 0.72)));
       if (target.kind === 'player') hurtPlayer(dmg);
       else if (target.bot && target.bot.alive) damageBot(target.bot, dmg, false, false);
     }
@@ -1964,6 +1982,7 @@ const Game = (() => {
 
     for (const b of state.bots) {
       if (!b.alive) { b.deadT += dt; continue; }
+      const prevBX = b.x, prevBZ = b.z;
       b.hitFlash = Math.max(0, b.hitFlash - dt);
       b.planting = false;
       b.jumpCd = Math.max(0, (b.jumpCd || 0) - dt);
@@ -1977,12 +1996,12 @@ const Game = (() => {
 
       const target = pickTarget(b, p, playerAlive);
       if (target) b.yaw = Math.atan2(target.x - b.x, target.z - b.z);
-      const sees = !!(target && target.los && target.dist < 34);
+      const sees = !!(target && target.los && target.dist < 30);
       if (b.crouchT <= 0) {
         b.crouch = (sees && target && target.dist > 7 && Math.random() < 0.5) || Math.random() < 0.18;
         b.crouchT = rnd(0.8, 2.0);
       }
-      if (b.onGround && b.jumpCd <= 0 && ((sees && Math.random() < dt * 1.4) || Math.random() < dt * 0.55 || b.stuckT > 1.1)) {
+      if (b.onGround && b.jumpCd <= 0 && ((sees && Math.random() < dt * 0.85) || Math.random() < dt * 0.32 || b.stuckT > 1.3)) {
         b.jumpVy = 5.4; b.onGround = false; b.jumpCd = rnd(1.4, 2.8);
       }
 
@@ -1990,9 +2009,9 @@ const Game = (() => {
         b.react = Math.max(0, b.react - dt);
         b.fireCd = Math.max(0, b.fireCd - dt);
         if (b.react <= 0) {
-          if ((b.burstLeft || 0) <= 0 && b.burstCd <= 0) { b.burstLeft = 2 + (b.id % 3); b.burstCd = rnd(0.45, 0.9); }
+          if ((b.burstLeft || 0) <= 0 && b.burstCd <= 0) { b.burstLeft = 2 + (b.id % 2); b.burstCd = rnd(0.55, 1.1); }
           if ((b.burstLeft || 0) > 0 && b.fireCd <= 0) {
-            b.fireCd = rnd(0.16, 0.28);
+            b.fireCd = rnd(0.24, 0.40);
             b.burstLeft--;
             botShoot(b, target);
             if (state.phase !== 'fight' || state.over) return;
@@ -2087,6 +2106,9 @@ const Game = (() => {
         b.lx = b.x; b.lz = b.z; b.stuckT = 0;
       }
       if (Math.random() < dt * 0.3) b.strafe *= -1;
+      const bMoved = Math.hypot(b.x - prevBX, b.z - prevBZ);
+      b.walk = (b.walk || 0) + bMoved * 2.7;
+      b.moving = bMoved > dt * 0.6;
     }
   }
 
@@ -2305,7 +2327,18 @@ const Game = (() => {
     const info = renderer.begin(eye, yaw, pitch, fov);
     if (!info) return;
     drawFloor(renderer, map);
+    const nowB = performance.now();
     for (const b of map.boxes) {
+      if (b.dead) continue;
+      if (b.kind === 'barrel') {
+        const flash = b.hp === 1 && Math.sin(nowB * 0.012 + b.x) > 0.2;
+        const bc = flash ? [1.0, 0.62, 0.15] : [0.72, 0.20, 0.11];
+        renderer.boxRot(b.x, 0.55, b.z, 0.66, 1.08, 0.66, bc, 0, 0, 0, flash ? 0.55 : 0.05);
+        renderer.boxRot(b.x, 0.32, b.z, 0.72, 0.07, 0.72, [0.22, 0.20, 0.18], 0, 0, 0, 0.02);
+        renderer.boxRot(b.x, 0.78, b.z, 0.72, 0.07, 0.72, [0.22, 0.20, 0.18], 0, 0, 0, 0.02);
+        renderer.boxRot(b.x, 1.10, b.z, 0.54, 0.06, 0.54, [0.86, 0.44, 0.12], 0, 0, 0, 0.12);
+        continue;
+      }
       renderer.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.color, 0, 0);
       if (b.h > 2.8 && b.kind !== 'container' && b.kind !== 'wall') {
         renderer.box(b.x, b.h + 0.07, b.z, b.w + 0.08, 0.12, b.d + 0.08, COL.accent, 0, 0.35);
@@ -2482,8 +2515,10 @@ const Game = (() => {
     const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend) + insP * 0.75;
     const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend) - insP * 0.45;
     drawModel(R, key, px, py, pz, rx, ry, rz, sc, {
-      palette: weaponPaletteFor(state.weapon), hands: true, extraHandsKey: hs,
-      stickers: weaponStickersFor(state.weapon), isPistol, ...handOpts
+      palette: weaponPaletteFor(state.weapon), hands: true,
+      extraHandsKey: hs === 'pistol' ? 'hands_pistol' : 'hands_rifle',
+      replaceHands: true, mirrorHands: false, handsNoGlove: true,
+      stickers: weaponStickersFor(state.weapon), isPistol
     });
     if (state.muzzleFlash > 0 && ads < 0.55) {
       const my = py + (isPistol ? 0.055 : 0.032) * sc;
@@ -2499,7 +2534,7 @@ const Game = (() => {
     drawHero3D(r, c.x, c.y || 0, c.z, c.yaw || 0, {
       skin: skinId, team: c.team, flash: flash, crouch: !!c.crouch, weapon: wid,
       knife: knifeId || 'kitchen_steel', wskin: isRemote ? c.wskin : null, remote: isRemote,
-      stickers: isRemote ? [] : weaponStickersFor(wid), scale: 1, walk: c.walk || 0,
+      stickers: isRemote ? [] : weaponStickersFor(wid), scale: 1, walk: c.walk || 0, moving: !!c.moving,
       glove: gloveDrawParams().glove, mirrorHands: false
     });
   }

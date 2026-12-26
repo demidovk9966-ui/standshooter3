@@ -299,7 +299,8 @@ const DEFAULT_SAVE = {
   calib: { duel: { w: 0, l: 0, done: false, rank: '' }, allies: { w: 0, l: 0, done: false, rank: '' }, tsarev: { w: 0, l: 0, done: false, rank: '' } },
   ranks: {},
   map: 'core', mode: 'online', side: 'ct',
-  clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0 },
+  avatar: '',
+  clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0, members: [] },
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
     cross: { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true } },
   daily: { last: '', streak: 0 },
@@ -384,6 +385,8 @@ function loadSave() {
   if (!out.ownedWeapons.includes('knife')) out.ownedWeapons.push('knife');
   if (!WEAPONS[out.equippedWeapon] || !out.ownedWeapons.includes(out.equippedWeapon) || out.equippedWeapon === 'knife') out.equippedWeapon = 'rifle';
   out.settings.cross = { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true, ...(out.settings.cross || {}) };
+  out.avatar = (typeof s.avatar === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(s.avatar) && s.avatar.length <= 420000) ? s.avatar : '';
+  out.clan.members = Array.isArray(out.clan.members) ? out.clan.members.filter(f => f && (f.id || f.name)).slice(0, 30).map(f => ({ id: String(f.id || '').replace(/\D/g, ''), name: String(f.name || 'Друг').slice(0, 16) })) : [];
   if (!CLAN_EMBLEMS.some(e => e.id === out.clan.emblem)) out.clan.emblem = 's3';
   if (!/^#[0-9a-f]{6}$/i.test(out.clan.color || '')) out.clan.color = '#ff7a1a';
   out.clan.tag = String(out.clan.tag || '').toUpperCase().replace(/[^A-ZА-Я0-9]/g, '').slice(0, 5);
@@ -1020,7 +1023,8 @@ function gunSvg(skin, prefix) {
    ========================================================= */
 const Net = (() => {
   let ws = null, status = 'offline', id = null, online = 0;
-  let rooms = { core: 0, port: 0, dunes: 0, sakura: 0 };
+  const ROOM_IDS = ['core', 'port', 'dunes', 'sakura', 'sandstone', 'mirage', 'bazar', 'depot', 'fortress'];
+  let rooms = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 };
   let players = [], lobbyChat = [];
   let lobbies = [], friendIds = [], friendProfiles = [];
   let reconnectTimer = null, shouldRun = false, attempts = 0;
@@ -1144,7 +1148,7 @@ const Net = (() => {
       selfPres.lobbyMax = r.room.maxPlayers || 6; selfPres.lobbyTarget = r.room.target || 20;
     }
     list.push(selfPres);
-    const counts = { core: 0, port: 0, dunes: 0, sakura: 0 };
+    const counts = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 };
     const lobMap = new Map();
     for (const [pid, p] of r.peers) {
       if (now - (p.ts || 0) > 12000) { r.peers.delete(pid); continue; }
@@ -1205,7 +1209,7 @@ const Net = (() => {
     friendIds = (SAVE.relayFriends || []).map(String).filter(x => /^\d{8}$/.test(x));
     friendProfiles = (SAVE.relayFriendProfiles || []).filter(x => x && /^\d{8}$/.test(String(x.id || ''))).map(x => Object.assign({}, x));
     rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid]);
-    handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0 }, players: [], lobbies: [],
+    handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 }, players: [], lobbies: [],
       account: { id: sid, token: 'relay', friends: friendIds.slice(), friendProfiles: friendProfiles.slice() } });
     relayPublishPresence();
     relayStopTimers();
@@ -1579,7 +1583,9 @@ const Net = (() => {
   }
 
   function normRooms(r) {
-    return { core: Number(r && r.core) || 0, port: Number(r && r.port) || 0, dunes: Number(r && r.dunes) || 0, sakura: Number(r && r.sakura) || 0 };
+    const out = {};
+    for (const id of ROOM_IDS) out[id] = Number(r && r[id]) || 0;
+    return out;
   }
   function emitUi(evt, data) { if (uiCb) { try { uiCb(evt, data); } catch (e) { console.error(e); } } }
   function setAccount(acc) {

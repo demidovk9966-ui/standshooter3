@@ -12,6 +12,7 @@ import models_guns as guns
 import models_knives as knives
 import models_arsenal as ars
 import models_arsenal_heavy as heav
+import models_player as playermod
 
 BUILDERS = [
     ('rifle', guns.build_rifle),
@@ -29,6 +30,7 @@ BUILDERS = [
     ('m110', heav.build_m110), ('barrett', heav.build_barrett),
     ('grenade_he', heav.build_grenade_he), ('grenade_flash', heav.build_grenade_flash),
     ('grenade_smoke', heav.build_grenade_smoke), ('grenade_molotov', heav.build_grenade_molotov),
+    ('player', playermod.build_player), ('hands_rifle', playermod.build_hands_rifle), ('hands_pistol', playermod.build_hands_pistol),
 ]
 
 
