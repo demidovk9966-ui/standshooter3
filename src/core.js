@@ -872,6 +872,9 @@ const Net = (() => {
     }
     return 'ws://localhost:8080/ws';
   }
+  function resolveLanUrl() {
+    return String(new URLSearchParams(location.search).get('lan') || '').trim();
+  }
 
   /* ---------- публичный онлайн-ретранслятор (MQTT over WebSocket) для APK и GitHub Pages ---------- */
   let relay = null;
@@ -1569,6 +1572,7 @@ const Net = (() => {
     get friendProfiles() { return friendProfiles.slice(); },
     get chat() { return lobbyChat; },
     get url() { return resolveUrl(); },
+    get lanUrl() { return resolveLanUrl() || resolveUrl(); },
     onMessage(fn) { handler = fn; },
     onUi(fn) { uiCb = fn; },
     connect,

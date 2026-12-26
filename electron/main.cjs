@@ -7,6 +7,7 @@
  */
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { app, BrowserWindow, Menu, session } = require('electron');
 
 const SMOKE = process.argv.includes('--smoke-test');
@@ -17,6 +18,7 @@ let serverInst = null;
 let appOrigin = null;
 let mainWindow = null;
 let quitting = false;
+let appLanUrl = '';
 
 function log(line) {
   try {
@@ -32,10 +34,30 @@ function logErr(line) {
 
 function resolvePort() {
   const raw = process.env.SS3_PORT;
-  if (!raw) return 0;
+  if (!raw) return 8080;
   const n = Number(raw);
   if (Number.isInteger(n) && n > 0 && n < 65536) return n;
-  return 0;
+  return 8080;
+}
+
+function lanIPv4() {
+  try {
+    const ifs = os.networkInterfaces();
+    const list = [];
+    for (const name of Object.keys(ifs)) {
+      for (const it of ifs[name] || []) {
+        if (!it || it.family !== 'IPv4' || it.internal) continue;
+        const ip = String(it.address || '');
+        if (!ip || ip.startsWith('169.254.')) continue;
+        list.push(ip);
+      }
+    }
+    list.sort((a, b) => {
+      const score = (ip) => /^192\.168\./.test(ip) ? 0 : (/^10\./.test(ip) ? 1 : (/^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3));
+      return score(a) - score(b);
+    });
+    return list[0] || '';
+  } catch (_) { return ''; }
 }
 
 function sleep(ms) {
@@ -63,10 +85,15 @@ async function waitForServer(timeoutMs) {
         const mod = require(serverPath);
         if (mod && typeof mod.startServer === 'function') {
           const remaining = Math.max(1000, timeoutMs - (Date.now() - started));
-          const inst = await Promise.race([
-            mod.startServer({ port: resolvePort(), host: '127.0.0.1' }),
+          const dataFile = path.join(app.getPath('userData'), 'accounts.json');
+          const wanted = resolvePort();
+          const startOnce = (p) => Promise.race([
+            mod.startServer({ port: p, host: '0.0.0.0', dataFile }),
             new Promise((_, reject) => setTimeout(() => reject(new Error('startServer timeout')), Math.min(remaining, 15000)))
           ]);
+          let inst;
+          try { inst = await startOnce(wanted); }
+          catch (e) { if (wanted !== 0) inst = await startOnce(0); else throw e; }
           if (inst && inst.port) return inst;
           lastErr = new Error('startServer вернул пустой результат');
         } else {
@@ -267,6 +294,10 @@ function runSmoke(url) {
   });
 }
 
+function pageUrl() {
+  return appOrigin + '/' + (appLanUrl ? ('?lan=' + encodeURIComponent(appLanUrl)) : '');
+}
+
 async function main() {
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
   // Отключаем меню и ускоряем старт.
@@ -304,7 +335,7 @@ async function main() {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0 && appOrigin && !SMOKE) {
       mainWindow = createWindow(true);
-      mainWindow.loadURL(appOrigin + '/');
+      mainWindow.loadURL(pageUrl());
     }
   });
 
@@ -326,7 +357,10 @@ async function main() {
 
   serverInst = inst;
   appOrigin = 'http://127.0.0.1:' + inst.port;
+  const lanIp = lanIPv4();
+  appLanUrl = lanIp ? ('ws://' + lanIp + ':' + inst.port + '/ws') : '';
   log('SS3_URL ' + appOrigin + '/');
+  if (appLanUrl) log('SS3_LAN_URL ' + appLanUrl);
 
   if (SMOKE) {
     const code = await runSmoke(appOrigin);
@@ -336,7 +370,7 @@ async function main() {
   }
 
   mainWindow = createWindow(true);
-  mainWindow.loadURL(appOrigin + '/').catch((err) => {
+  mainWindow.loadURL(pageUrl()).catch((err) => {
     logErr('SS3_LOAD_ERROR ' + (err && err.message ? err.message : String(err)));
   });
 

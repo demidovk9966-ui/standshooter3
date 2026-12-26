@@ -813,8 +813,9 @@ function renderSettingsHub() {
       '</section>' +
       '<section class="card settings-card"><h3><i>⇄</i>Сеть и онлайн</h3>' +
         '<div class="net-status-box" id="netSettingsBox"><i></i><span id="netSettingsText">…</span><small id="netSettingsUrl"></small></div>' +
+        '<div class="field"><label for="shareServerUrl">Адрес для друзей (с вашего ПК)</label><input class="text-field" id="shareServerUrl" maxlength="200" readonly value="' + escAttr(Net.lanUrl || '') + '" placeholder="ws://192.168.0.10:8080/ws"></div>' +
         '<div class="field"><label for="setServer">Адрес сервера (необязательно)</label><input class="text-field" id="setServer" maxlength="200" value="' + escAttr(s.serverUrl || '') + '" placeholder="ws://localhost:8080/ws или https://ваш-сервер" autocomplete="off" spellcheck="false"></div>' +
-        '<p class="hint-text">Пусто — автоматически: текущий сайт, а для локального файла <b>ws://localhost:8080/ws</b>. Для игры с друзьями через интернет разверните <b>server.js</b> на хостинге и укажите его адрес (https://… → wss://…/ws).</p>' +
+        '<p class="hint-text">Хост нажимает «Скопировать адрес для друзей» и отправляет адрес другу. Друг вставляет его в поле выше и нажимает «Сохранить и подключиться». <b>127.0.0.1</b> работает только на самом ПК — для друга нужен адрес вида <b>ws://192.168.x.x:8080/ws</b> (один Wi‑Fi, разрешите игре доступ в сеть в брандмауэре Windows). Для игры через интернет нужен проброс порта или хостинг <b>server.js</b>.</p>' +
         '<div class="net-buttons"><button class="primary" id="netApply" type="button">Сохранить и подключиться</button><button class="secondary" id="netCopy" type="button">Скопировать адрес</button></div>' +
       '</section>' +
       '<section class="card settings-card"><h3><i>⚑</i>Аккаунт</h3>' +
@@ -833,6 +834,7 @@ function refreshNetStatusBox() {
   const txt = $('#netSettingsText'), url = $('#netSettingsUrl');
   if (txt) txt.textContent = Net.status === 'online' ? 'Сервер онлайн · игроков: ' + Net.online : (Net.status === 'connecting' ? 'Подключение к серверу…' : 'Сервер недоступен · локальный режим');
   if (url) url.textContent = Net.url;
+  const share = $('#shareServerUrl'); if (share) share.value = Net.lanUrl || Net.url;
 }
 
 function applyCrossPreview() {
@@ -1076,7 +1078,7 @@ function bindHubEvents() {
       case 'lobbyChatSend': sendLobbyChatFromUi(); break;
       case 'friendsRefreshBtn': refreshFriendsHub(); toast('Список игроков обновлён', 1800); break;
       case 'netApply': applyServerSettings(); break;
-      case 'netCopy': { copyText(Net.url).then(ok => toast(ok ? 'Адрес сервера скопирован' : 'Не удалось скопировать адрес', 2200, ok ? 'ok' : 'bad')); break; }
+      case 'netCopy': { copyText(Net.lanUrl || Net.url).then(ok => toast(ok ? 'Адрес для друзей скопирован: ' + (Net.lanUrl || Net.url) : 'Не удалось скопировать адрес', 2800, ok ? 'ok' : 'bad')); break; }
       case 'resetProgress': confirmReset(); break;
     }
   });
