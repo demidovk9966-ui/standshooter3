@@ -227,14 +227,20 @@ function drawHero3D(r, x, y, z, yaw, opts) {
   const bob = A ? Math.abs(sw) * 0.045 * sc : idle * 0.4;
   const baseY = y + (crouch ? -0.22 * sc : 0) + bob;
   if (!data || !r || !r.ok) return;
-  const pal = playerPalette(opts, skin);
-  r.setPalette(pal[0], pal[1], pal[2], pal[3]);
-  const root = M4.modelEuler(M4.create(), x, baseY, z, sc, sc, sc, 0, -yaw, 0);
-  for (const part of data.parts) {
-    let mat = root;
-    const chain = PLAYER_CHAIN[part.name];
-    if (chain) for (const jn of chain) mat = jointMat(mat, PLAYER_PIV[jn], ang[jn] || [0, 0, 0]);
-    r.drawModelPart('player', part, mat);
+  const mdlKey = opts.team === 't' ? 'player_t' : 'player_ct';
+  const mdlPlayer = window.SS3_MODELS && window.SS3_MODELS[mdlKey];
+  if (mdlPlayer) {
+    drawModel(r, mdlKey, x, baseY, z, 0, -yaw - Math.PI / 2, 0, sc, { hands: false, palette: null });
+  } else {
+    const pal = playerPalette(opts, skin);
+    r.setPalette(pal[0], pal[1], pal[2], pal[3]);
+    const root = M4.modelEuler(M4.create(), x, baseY, z, sc, sc, sc, 0, -yaw, 0);
+    for (const part of data.parts) {
+      let mat = root;
+      const chain = PLAYER_CHAIN[part.name];
+      if (chain) for (const jn of chain) mat = jointMat(mat, PLAYER_PIV[jn], ang[jn] || [0, 0, 0]);
+      r.drawModelPart('player', part, mat);
+    }
   }
   // Оружие в руках: своя объёмная модель для каждого ствола
   const cs = Math.cos(yaw), sn = Math.sin(yaw);
@@ -2442,6 +2448,18 @@ const Game = (() => {
       const sw = state.knifeSwing > 0 ? Math.sin(clamp(swRaw, 0, 1) * Math.PI) : 0;
       const drop = dip + Math.abs(bobY) * 0.3;
       const key = knifeModelKey(k);
+      const vkKey = k.type === 'karambit' ? 'v_karambit' : (k.type === 'butterfly' ? 'v_butterfly' : (k.type === 'm9' ? 'v_m9' : null));
+      if (vkKey && window.SS3_MODELS && window.SS3_MODELS[vkKey]) {
+        const spinT = (!spec && insp > 0) ? insp : 0;
+        const px = 0.225 + bobX - sw * 0.10 - insP * 0.02;
+        const py = -0.185 + bobY - dip * 0.6 + sw * 0.05 + insP * 0.06;
+        const pz = -0.44 - sw * 0.07;
+        const rx = 0.10 + insP * 0.22 + Math.sin(spinT * Math.PI) * 0.12;
+        const ry = (k.type === 'butterfly' ? 0.22 : 0.15) + spinT * Math.PI * 2 + sw * 0.25;
+        const rz = -0.12 - spinT * 0.35 + sw * 0.45;
+        drawModel(R, vkKey, px, py, pz, rx, ry, rz, 1.55, { hands: false, palette: null });
+        return;
+      }
       if (k.type === 'butterfly') {
         // Бабочка как на референсе: открыта, клинок поднят вверх, рукоять в чёрной перчатке справа.
         const it = t * 0.001;
