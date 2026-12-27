@@ -2445,39 +2445,39 @@ const Game = (() => {
       const drop = dip + Math.abs(bobY) * 0.3;
       const key = knifeModelKey(k);
       if (k.type === 'butterfly') {
-        // Бабочка как на референсе: открыта, клинок поднят вверх, рукоять в чёрной перчатке справа.
+        // Бабочка: в покое открыта, при осмотре рукояти складываются, нож делает два оборота вокруг пальца и раскрывается.
         const it = t * 0.001;
         let px = 0.205 + bobX - sw * 0.12 - insP * 0.03;
         let py = -0.205 + bobY - dip * 0.7 + sw * 0.06 + Math.sin(it * 1.6) * 0.005 + insP * 0.08;
         let pz = -0.47 - sw * 0.09 + insP * 0.03;
         let rx = 1.04 + Math.sin(it * 1.25) * 0.03 + sw * 0.35 + insP * 0.12;
-        let ry = 0.16 + Math.sin(it * 0.9) * 0.045 - sw * 0.18 + insP * 0.45;
-        let rz = -0.34 + Math.sin(it * 1.05) * 0.035 + sw * 0.20 - insP * 0.22;
+        let ry = 0.16 + Math.sin(it * 0.9) * 0.045 - sw * 0.18 + insP * 0.35;
+        let rz = -0.34 + Math.sin(it * 1.05) * 0.035 + sw * 0.20 - insP * 0.15;
         let splay = 0.11 + Math.sin(it * 2.1) * 0.010 + sw * 0.45;
-        let spinZ = Math.sin(it * 1.7) * 0.03 + sw * 2.6, spinX = 0, spinY = 0, scaleK = 1.12;
+        let spinX = Math.sin(it * 1.4) * 0.025 + sw * 2.2, spinY = 0, spinZ = 0, scaleK = 1.12;
         if (insp > 0) {
-          // Осмотр: рукояти складываются, нож делает два оборота вокруг пальца, затем раскрывается.
           const u = insp;
-          const fold = u < 0.18 ? u / 0.18 : 1;
-          const openAgain = u > 0.82 ? (u - 0.82) / 0.18 : 0;
-          const spinT = u < 0.18 ? 0 : (u < 0.84 ? (u - 0.18) / 0.66 : 1);
+          const fold = u < 0.16 ? u / 0.16 : 1;
+          const openAgain = u > 0.84 ? (u - 0.84) / 0.16 : 0;
+          const spinT = u < 0.16 ? 0 : (u < 0.84 ? (u - 0.16) / 0.68 : 1);
           const spinAng = spinT * Math.PI * 4;
           const arc = Math.sin(spinT * Math.PI);
-          splay = 0.11 * (1 - Math.min(1, fold)) + 0.025 + openAgain * 0.10;
-          spinZ = spinAng;
-          spinX = Math.sin(spinT * Math.PI * 2) * 0.16;
-          spinY = Math.sin(spinT * Math.PI) * 0.20;
-          px += -0.02 * arc;
-          py += 0.12 * arc;
+          splay = 0.11 * (1 - Math.min(1, fold)) + 0.018 + openAgain * 0.092;
+          spinX = spinAng;
+          spinY = Math.sin(spinT * Math.PI * 2) * 0.18;
+          spinZ = 0;
+          // вращение вокруг оси, перпендикулярной плоскости клинка: нож описывает дугу вокруг кисти, а не крутится внутри кулака
+          px += Math.cos(spinAng * 0.5) * 0.025 - 0.02 * arc;
+          py += 0.115 * arc + Math.sin(spinAng * 0.5) * 0.035;
           pz += 0.035 * arc;
           rx += 0.10 * arc;
-          ry += 0.22 * Math.sin(u * Math.PI * 2);
-          rz += 0.14 * arc;
+          ry += 0.16 * Math.sin(u * Math.PI * 2);
+          rz += 0.12 * arc;
         }
         drawModel(R, key, px, py, pz, rx, ry, rz, scaleK, {
           palette: kp, hands: true, spinZ, spinX, spinY, mirrorHands: false,
           parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }, isPistol: false,
-          glove: gp.glove, mirrorHands: false
+          glove: gp.glove
         });
         return;
       }
