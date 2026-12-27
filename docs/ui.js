@@ -481,6 +481,10 @@ function renderHub() {
   if (!HUB_TAB) return;
   $('#hubTitle').textContent = HUB_TITLES[HUB_TAB];
   $$('#hubTabs button').forEach(b => b.classList.toggle('active', b.dataset.hub === HUB_TAB));
+  $$('#hubRail [data-hub-jump]').forEach(b => b.classList.toggle('active', b.dataset.hubJump === HUB_TAB));
+  const hs = $('#hubSilver'), hg = $('#hubGold');
+  if (hs) hs.textContent = String(SAVE.silver || 0);
+  if (hg) hg.textContent = String(SAVE.gold || 0);
   const badge = $('#hubFriendsBadge'); if (badge) badge.textContent = Net.status === 'online' ? String(Net.online) : '0';
   const body = $('#hubBody');
   body.scrollTop = 0;
@@ -1460,6 +1464,8 @@ function boot() {
 
   $$('.nav-btn[data-hub]').forEach(btn => btn.addEventListener('click', () => openHub(btn.dataset.hub)));
   $$('#hubTabs button').forEach(btn => btn.addEventListener('click', () => switchHub(btn.dataset.hub)));
+  $$('#hubRail [data-hub-jump]').forEach(btn => btn.addEventListener('click', () => switchHub(btn.dataset.hubJump)));
+  const hubRailBack = $('#hubRailBack'); if (hubRailBack) hubRailBack.addEventListener('click', closeHub);
   $('#hubClose').addEventListener('click', closeHub);
   $('#btnOpenFriends').addEventListener('click', () => openHub('friends'));
   $('#netPill').addEventListener('click', () => openHub('friends'));

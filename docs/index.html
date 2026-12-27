@@ -42,7 +42,7 @@
       </nav>
       <div class="s2-rail-foot">
         <div class="brand-mark s2-rail-logo">S3</div>
-        <div class="version">v2.14.0</div>
+        <div class="version">v2.15.0</div>
       </div>
     </aside>
 
@@ -86,7 +86,7 @@
 
       <div class="s2-card s2-friends-panel">
         <div class="s2-friends-head">
-          <span>Друзья</span>
+          <span>Мои друзья</span>
           <span class="chip dim" id="friendsCount">0 / 12</span>
         </div>
         <ul class="friend-list" id="friendsList"></ul>
@@ -111,6 +111,7 @@
 
     <section class="stage s2-stage" id="stage">
       <canvas id="sceneCanvas"></canvas>
+      <div class="s2-watermark" aria-hidden="true">СТАНДШУТЕР</div>
       <div class="stage-vignette s2-vignette"></div>
       <div class="scan"></div>
     </section>
@@ -124,38 +125,35 @@
 
     <aside class="right-col s2-right">
       <div class="s2-promos">
-        <button class="s2-promo s2-promo-update" data-s2-hub="battlepass" type="button">
-          <span class="s2-promo-tag">ОБНОВЛЕНИЕ 2.14</span>
-          <b>ЗИМНИЙ СЕЗОН</b>
-          <i>Новые карты и коллекции</i>
+        <button class="s2-promo s2-promo-pass" data-s2-hub="battlepass" type="button">
+          <span class="s2-promo-tag">FREE PASS</span>
+          <b>ЗИМНИЙ ОТРЯД</b>
+          <i>10 дней · 30 наград сезона</i>
+          <span class="s2-promo-snow">❄</span>
         </button>
-        <button class="s2-promo s2-promo-gold" data-s2-hub="battlepass" type="button">
-          <span class="s2-promo-tag">GOLD PASS</span>
-          <b>BATTLE PASS</b>
-          <i>Зимний пропуск · 30 уровней</i>
-        </button>
-        <button class="s2-promo s2-promo-event" data-s2-hub="shop" type="button">
-          <span class="s2-promo-ico">▣</span>
-          <b>СОБЫТИЯ</b>
-          <i>Кейсы и скины</i>
-        </button>
-        <button class="s2-promo s2-promo-winter" data-s2-hub="market" type="button">
-          <span class="s2-promo-tag">WINTER CASE</span>
-          <b>ЗИМНЯЯ КОЛЛЕКЦИЯ</b>
-          <i>Рынок предметов</i>
+        <div class="s2-promo-row">
+          <button class="s2-promo s2-promo-mini s2-promo-event" data-s2-hub="shop" type="button">
+            <span class="s2-promo-ico">▣</span>
+            <b>СОБЫТИЯ</b>
+            <i>Кейсы и скины</i>
+          </button>
+          <button class="s2-promo s2-promo-mini s2-promo-commander" data-s2-hub="battlepass" type="button">
+            <span class="s2-promo-ico">✦</span>
+            <b>COMMANDER PASS</b>
+            <i>Награды</i>
+          </button>
+        </div>
+        <button class="s2-promo s2-promo-event-wide" data-s2-hub="market" type="button">
+          <span class="s2-promo-tag">СОБЫТИЕ</span>
+          <b>SPIN WINTER SHINE</b>
+          <i>Рынок предметов →</i>
         </button>
       </div>
       <div class="s2-right-bottom">
-        <div class="s2-quick-row">
-          <button type="button" class="s2-quick s2-quick-mode" id="s2ChangeMode">
-            <span>СМЕНИТЬ РЕЖИМ</span>
-            <i>▾</i>
-          </button>
-          <button type="button" class="s2-quick s2-quick-play" id="s2QuickMapBtn">
-            <span>РАЗВЛЕЧЕНИЯ</span>
-            <b id="s2QuickMap">CORE</b>
-          </button>
-        </div>
+        <button type="button" class="s2-quick s2-quick-mode s2-quick-full" id="s2ChangeMode">
+          <span>ВЫБЕРИТЕ РЕЖИМ</span>
+          <i>▾</i>
+        </button>
         <button class="play-btn s2-play" id="btnPlay">
           <span class="play-main">ИГРАТЬ</span>
           <span class="play-sub" id="playSub">онлайн · свободная перестрелка</span>
@@ -379,6 +377,20 @@
 
   <!-- ================= ОГРОМНЫЕ ВКЛАДКИ ================= -->
   <div class="hub hidden" id="hub" role="dialog" aria-modal="true" aria-labelledby="hubTitle">
+    <div class="hub-bg" aria-hidden="true">СТАНДШУТЕР</div>
+    <aside class="hub-rail" id="hubRail">
+      <button type="button" class="hub-rail-back" id="hubRailBack" title="Назад в лобби">‹</button>
+      <nav class="hub-rail-nav">
+        <button type="button" data-hub-jump="shop" title="Магазин">▣</button>
+        <button type="button" data-hub-jump="inventory" title="Инвентарь">▤</button>
+        <button type="button" data-hub-jump="battlepass" title="Battle Pass">★</button>
+        <button type="button" data-hub-jump="market" title="Рынок">◈</button>
+        <button type="button" data-hub-jump="clan" title="Клан">⬢</button>
+        <button type="button" data-hub-jump="friends" title="Друзья">◎</button>
+        <button type="button" data-hub-jump="settings" title="Настройки">⚙</button>
+      </nav>
+      <div class="brand-mark hub-rail-logo">S3</div>
+    </aside>
     <div class="hub-shell">
       <header class="hub-head">
         <div class="hub-brand">
@@ -386,14 +398,18 @@
           <div><b id="hubTitle">ИНВЕНТАРЬ</b><span>СТАНДШУТЕР 3 · РЕМАСТЕР</span></div>
         </div>
         <nav class="hub-tabs" id="hubTabs">
-          <button data-hub="shop">Магазин</button>
-          <button data-hub="inventory">Инвентарь</button>
-          <button data-hub="battlepass">Battle Pass</button>
-          <button data-hub="market">Рынок</button>
-          <button data-hub="clan">Клан</button>
-          <button data-hub="friends">Друзья <i id="hubFriendsBadge">0</i></button>
-          <button data-hub="settings">Настройки</button>
+          <button data-hub="shop">МАГАЗИН</button>
+          <button data-hub="inventory">ИНВЕНТАРЬ</button>
+          <button data-hub="battlepass">ПРОПУСК</button>
+          <button data-hub="market">РЫНОК</button>
+          <button data-hub="clan">КЛАН</button>
+          <button data-hub="friends">ДРУЗЬЯ <i id="hubFriendsBadge">0</i></button>
+          <button data-hub="settings">НАСТРОЙКИ</button>
         </nav>
+        <div class="hub-wallet">
+          <span class="hw-silver"><i>◆</i><b id="hubSilver">0</b></span>
+          <span class="hw-gold"><i>★</i><b id="hubGold">0</b></span>
+        </div>
         <button class="hub-close" id="hubClose" aria-label="Закрыть">✕</button>
       </header>
       <div class="hub-body" id="hubBody"></div>

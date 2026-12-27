@@ -153,6 +153,7 @@ function playerPalette(opts, skin) {
   const flash = !!opts.flash;
   const isDed = skin.id === 'ded_moroz', isSneg = skin.id === 'snegurochka', isElf = skin.id === 'elf';
   if (flash) return [[1, 0.72, 0.5], [0.82, 0.48, 0.3], [1, 0.88, 0.76], [0.75, 0.45, 0.28]];
+  if (opts.lobbyLook) return [[0.24, 0.33, 0.20], [0.42, 0.31, 0.18], [0.72, 0.54, 0.42], [0.10, 0.11, 0.12]];
   if (isDed) return [[0.66, 0.055, 0.085], [0.12, 0.08, 0.08], [1.0, 0.82, 0.72], [0.95, 0.94, 0.92]];
   if (isSneg) return [[0.12, 0.36, 0.68], [0.08, 0.16, 0.30], [0.98, 0.86, 0.80], [0.92, 0.96, 1.0]];
   if (isElf) return [[0.10, 0.44, 0.20], [0.07, 0.22, 0.12], [0.98, 0.82, 0.72], [0.96, 0.78, 0.24]];
@@ -323,7 +324,7 @@ const LobbyScene = (() => {
         skin: SAVE.equipped, knife: SAVE.equippedKnife, weapon: 'knife', winter: true,
         scale: 1.12, anim: now * 0.0022
       };
-      if (SAVE.equipped === 'ded_moroz') { heroOpts.skin = 'ash'; heroOpts.team = 'ct'; }
+      if (SAVE.equipped === 'ded_moroz') { heroOpts.skin = 'ash'; heroOpts.lobbyLook = true; }
       drawHero3D(renderer, 0, 0.11, 0, yaw, heroOpts);
       drawStars(renderer, now);
     }
