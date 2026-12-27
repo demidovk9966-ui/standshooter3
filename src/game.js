@@ -1243,8 +1243,7 @@ const Game = (() => {
     const p = state.player;
     if (!p || !state.active || state.paused || state.over || state.dead || state.roundOver || state.buyOpen) return;
     if (state.mode !== 'online' && state.phase !== 'fight') return;
-    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
-    const w = WEAPONS[vwId] || WEAPONS.rifle;
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
     if (w.knife) return;
     if (p.reload > 0 || p.ammo >= w.mag || p.reserve <= 0) return;
     p.reloadTotal = w.reload || 1;
@@ -1256,8 +1255,7 @@ const Game = (() => {
 
   function finishReload() {
     const p = state.player; if (!p) return;
-    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
-    const w = WEAPONS[vwId] || WEAPONS.rifle;
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
     if (w.knife) return;
     const need = Math.min(w.mag - p.ammo, p.reserve);
     p.ammo += need; p.reserve -= need;
@@ -1325,8 +1323,7 @@ const Game = (() => {
     if (state.mode !== 'online' && state.dead) return;
     if (state.fireCd > 0 || p.reload > 0) return;
     state.inspectT = 0;
-    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
-    const w = WEAPONS[vwId] || WEAPONS.rifle;
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
     if (w.knife) { knifeAttack(); return; }
     if (p.ammo <= 0) {
       if (p.reserve > 0) reload();
@@ -2281,8 +2278,7 @@ const Game = (() => {
     $('#hpBar').classList.toggle('low', hp < 40);
     const armorEl = $('#armorNum');
     if (armorEl) armorEl.textContent = Math.ceil(state.armor || 0);
-    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
-    const w = WEAPONS[vwId] || WEAPONS.rifle;
+    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
     const ammo = w.knife ? 0 : Math.max(0, p.ammo);
     $('#ammoNow').textContent = ammo;
     $('#ammoNow').classList.toggle('low', !w.knife && ammo <= Math.max(1, Math.floor((w.mag || 1) * 0.2)));
