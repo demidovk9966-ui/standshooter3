@@ -1237,7 +1237,8 @@ const Game = (() => {
     const p = state.player;
     if (!p || !state.active || state.paused || state.over || state.dead || state.roundOver || state.buyOpen) return;
     if (state.mode !== 'online' && state.phase !== 'fight') return;
-    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
+    const w = WEAPONS[vwId] || WEAPONS.rifle;
     if (w.knife) return;
     if (p.reload > 0 || p.ammo >= w.mag || p.reserve <= 0) return;
     p.reloadTotal = w.reload || 1;
@@ -1249,7 +1250,8 @@ const Game = (() => {
 
   function finishReload() {
     const p = state.player; if (!p) return;
-    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
+    const w = WEAPONS[vwId] || WEAPONS.rifle;
     if (w.knife) return;
     const need = Math.min(w.mag - p.ammo, p.reserve);
     p.ammo += need; p.reserve -= need;
@@ -1317,7 +1319,8 @@ const Game = (() => {
     if (state.mode !== 'online' && state.dead) return;
     if (state.fireCd > 0 || p.reload > 0) return;
     state.inspectT = 0;
-    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
+    const w = WEAPONS[vwId] || WEAPONS.rifle;
     if (w.knife) { knifeAttack(); return; }
     if (p.ammo <= 0) {
       if (p.reserve > 0) reload();
@@ -2272,7 +2275,8 @@ const Game = (() => {
     $('#hpBar').classList.toggle('low', hp < 40);
     const armorEl = $('#armorNum');
     if (armorEl) armorEl.textContent = Math.ceil(state.armor || 0);
-    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
+    const w = WEAPONS[vwId] || WEAPONS.rifle;
     const ammo = w.knife ? 0 : Math.max(0, p.ammo);
     $('#ammoNow').textContent = ammo;
     $('#ammoNow').classList.toggle('low', !w.knife && ammo <= Math.max(1, Math.floor((w.mag || 1) * 0.2)));
@@ -2332,7 +2336,7 @@ const Game = (() => {
     const yaw = (spec ? spec.yaw : a.yaw) + shakeX;
     const pitch = spec ? -0.05 : clamp(a.pitch + shakeY - state.kick * 0.008, -1.52, 1.52);
     const sprintFov = !state.isTouch && Math.hypot(p.vx, p.vz) > 5.6 && !p.ads ? 3.5 : 0;
-    const fov = clamp(SAVE.settings.fov * (1 - 0.24 * state.adsT) + sprintFov, 45, 125);
+    const fov = clamp(SAVE.settings.fov * (1 - 0.24 * state.adsT) + sprintFov, 1, 120);
 
     const info = renderer.begin(eye, yaw, pitch, fov);
     if (!info) return;
@@ -2358,6 +2362,7 @@ const Game = (() => {
 
     if (state.mode !== 'online') {
       for (const b of state.bots) {
+        if (b === spec) continue;
         if (b.alive) drawCharacter(renderer, b, b.skin, b.hitFlash > 0, false);
         else if (b.deadT < 7) drawDeadCharacter(renderer, b, b.skin);
       }
@@ -2407,13 +2412,14 @@ const Game = (() => {
     state.vpCache = renderer.VP;
     state.eyeCache = eye;
     state.W = info.W; state.H = info.H;
-    drawViewModel(fov);
+    drawViewModel(fov, spec);
   }
 
   /* ---------- 3D-оружие и руки от первого лица (модели из Blender) ---------- */
-  function drawViewModel(fov) {
-    const p = state.player; if (!p || !renderer.ok || state.dead) return;
-    if (!renderer.beginView(Math.max(45, (fov || 88) - 8 * state.adsT))) return;
+  function drawViewModel(fov, spec) {
+    const p = spec ? { vx: 0, vz: 0, reload: 0, reloadTotal: 1 } : state.player;
+    if (!p || !renderer.ok || (!spec && state.dead)) return;
+    if (!renderer.beginView(Math.max(10, (fov || 88) - 8 * state.adsT))) return;
     const R = renderer;
     const ads = state.adsT;
     const move = Math.min(1, Math.hypot(p.vx, p.vz) / 5);
@@ -2422,14 +2428,15 @@ const Game = (() => {
     const bobY = Math.abs(Math.cos(state.bob)) * 0.012 * move * (1 - ads * 0.85) + Math.sin(t * 0.0017) * 0.004 * (1 - ads * 0.7);
     const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
     const dip = reloadK > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 0.24 : 0;
-    const kick = state.kick;
-    const insp = state.inspectT > 0 ? clamp(1 - state.inspectT / state.inspectTotal, 0, 1) : 0;
+    const kick = spec ? 0 : state.kick;
+    const insp = (!spec && state.inspectT > 0) ? clamp(1 - state.inspectT / state.inspectTotal, 0, 1) : 0;
     const insP = Math.sin(insp * Math.PI);
-    const w = WEAPONS[state.weapon] || WEAPONS.rifle;
+    const vwId = spec ? (spec.weapon || 'rifle') : state.weapon;
+    const w = WEAPONS[vwId] || WEAPONS.rifle;
     const gp = gloveDrawParams();
     const handOpts = { glove: gp.glove, mirrorHands: true };
     if (w.knife) {
-      const k = KNIVES[SAVE.equippedKnife] || KNIVES.kitchen_steel;
+      const k = KNIVES[spec ? (spec.knife || 'kitchen_steel') : SAVE.equippedKnife] || KNIVES.kitchen_steel;
       const kp = knifePalette(k);
       const swRaw = state.knifeSwing > 0 ? 1 - state.knifeSwing / 0.32 : 0;
       const sw = state.knifeSwing > 0 ? Math.sin(clamp(swRaw, 0, 1) * Math.PI) : 0;
@@ -2445,7 +2452,7 @@ const Game = (() => {
         let ry = 0.16 + Math.sin(it * 0.9) * 0.045 - sw * 0.18 + insP * 0.45;
         let rz = -0.34 + Math.sin(it * 1.05) * 0.035 + sw * 0.20 - insP * 0.22;
         let splay = 0.11 + Math.sin(it * 2.1) * 0.010 + sw * 0.45;
-        let spinZ = Math.sin(it * 1.7) * 0.03 + sw * 2.6, spinX = 0, spinY = 0, scaleK = 1.12;
+        let spinZ = Math.sin(it * 1.7) * 0.03 + sw * 2.6, spinX = 0, spinY = 0, scaleK = 1.45;
         if (insp > 0) {
           // Осмотр: рукояти складываются, нож делает два оборота вокруг пальца, затем раскрывается.
           const u = insp;
@@ -2481,7 +2488,7 @@ const Game = (() => {
         const rx = 0.86 - sw * 1.55 + p2 * 0.50 + Math.sin(insp * Math.PI * 2) * 0.18;
         const ry = 0.24 - sw * 0.32 + (insp > 0 ? insp * Math.PI * 2 : 0);
         const rz = -0.40 + sw * 0.95 - p2 * 0.22;
-        drawModel(R, key, px, py, pz, rx, ry, rz, 1.22, { palette: kp, hands: true, mirrorHands: false, glove: gp.glove, isPistol: false });
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.55, { palette: kp, hands: true, mirrorHands: false, glove: gp.glove, isPistol: false });
         return;
       }
       if (k.type === 'karambit') {
@@ -2494,14 +2501,14 @@ const Game = (() => {
         const rx = 0.54 - sw * 1.15 + bobY * 0.8 + insP * 0.25;
         const ry = 0.16 - sw * 0.18 + insP * 0.55;
         const rz = -0.32 + sw * 0.85 - insP * 0.3;
-        drawModel(R, key, px, py, pz, rx, ry, rz, 1.06, { palette: kp, hands: true, spinX, mirrorHands: false, glove: gp.glove, isPistol: false });
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.38, { palette: kp, hands: true, spinX, mirrorHands: false, glove: gp.glove, isPistol: false });
         return;
       }
       const rx = 0.92 - sw * 1.35 + bobY * 0.8 + insP * 0.25;
       const ry = 0.24 - sw * 0.18 + insP * 0.55;
       const rz = -0.46 + sw * 0.85;
       drawModel(R, key, 0.255 + bobX - sw * 0.17 - insP * 0.04, -0.195 + bobY - drop + sw * 0.055 + insP * 0.08, -0.43 - sw * 0.09,
-        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, mirrorHands: false, glove: gp.glove });
+        rx, ry, rz, 1.34, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, mirrorHands: false, glove: gp.glove });
       return;
     }
     const isPistol = w.cat === 'pistol';
@@ -2510,7 +2517,7 @@ const Game = (() => {
       const side = state.dualSide === 1 ? 1 : 0; // 0 — правая, 1 — левая
       const dk = state.dualKick || 0;
       const bp = weaponPaletteById('dualies');
-      const baseX = 0.155, baseY = -0.185, baseZ = -0.445;
+      const baseX = 0.145, baseY = -0.205, baseZ = -0.385;
       for (const s of [0, 1]) {
         const isL = s === 1, sgn = isL ? -1 : 1;
         const kk = side === s ? dk : 0;
@@ -2520,7 +2527,7 @@ const Game = (() => {
         const rx = 0.035 - kk * 0.34 + dip * 0.5 - insP * 0.20;
         const ry = -sgn * (0.075 - blend * 0.075) + insP * 0.45 * sgn;
         const rz = sgn * (-0.035) * (1 - blend) + sgn * 0.03;
-        drawModel(R, 'beretta', px, py, pz, rx, ry, rz, 1.10, {
+        drawModel(R, 'beretta', px, py, pz, rx, ry, rz, 1.48, {
           palette: bp, hands: true, extraHandsKey: 'hand_single', replaceHands: true,
           mirrorHands: isL, glove: gp.glove, isPistol: true
         });
@@ -2532,12 +2539,12 @@ const Game = (() => {
       }
       return;
     }
-    const key = weaponModelKey(state.weapon);
+    const key = weaponModelKey(vwId);
     const hs = w.handsKey || (isPistol ? 'pistol' : 'rifle');
-    const sc = w.viewScale || (isPistol ? 1.05 : 0.92);
-    const hipX = isPistol ? (w.id === 'dualies' ? 0.125 : 0.155) : 0.145;
-    const hipY = isPistol ? -0.195 : (w.cat === 'sniper' || w.cat === 'heavy' ? -0.205 : -0.215);
-    const hipZ = isPistol ? -0.43 : (w.cat === 'sniper' ? -0.56 : (w.cat === 'heavy' ? -0.50 : -0.47));
+    const sc = (w.viewScale || (isPistol ? 1.05 : 0.92)) * 1.42;
+    const hipX = isPistol ? (w.id === 'dualies' ? 0.115 : 0.125) : 0.115;
+    const hipY = isPistol ? -0.200 : (w.cat === 'sniper' || w.cat === 'heavy' ? -0.225 : -0.235);
+    const hipZ = isPistol ? -0.38 : (w.cat === 'sniper' ? -0.46 : (w.cat === 'heavy' ? -0.42 : -0.40));
     const adsY = -0.46, adsZ = -0.45;
     const blend = clamp((ads - 0.12) / 0.68, 0, 1);
     const px = lerp(hipX + bobX, 0.0, blend) + insP * 0.05;
@@ -2547,10 +2554,10 @@ const Game = (() => {
     const ry = lerp(isPistol ? 0.035 : 0.018, 0, blend) + insP * 0.75;
     const rz = lerp(isPistol ? -0.035 : -0.030, 0, blend) - insP * 0.45;
     drawModel(R, key, px, py, pz, rx, ry, rz, sc, {
-      palette: weaponPaletteFor(state.weapon), hands: true,
+      palette: weaponPaletteById(vwId, spec ? spec.wskin : undefined), hands: true,
       extraHandsKey: hs === 'pistol' ? 'hands_pistol' : 'hands_rifle',
       replaceHands: true, mirrorHands: false, handsNoGlove: true,
-      stickers: weaponStickersFor(state.weapon), isPistol
+      stickers: spec ? [] : weaponStickersFor(state.weapon), isPistol
     });
     if (state.muzzleFlash > 0 && ads < 0.55) {
       const my = py + (isPistol ? 0.055 : 0.032) * sc;
@@ -2566,7 +2573,7 @@ const Game = (() => {
     drawHero3D(r, c.x, c.y || 0, c.z, c.yaw || 0, {
       skin: skinId, team: c.team, flash: flash, crouch: !!c.crouch, weapon: wid,
       knife: knifeId || 'kitchen_steel', wskin: isRemote ? c.wskin : null, remote: isRemote,
-      stickers: isRemote ? [] : weaponStickersFor(wid), scale: 1, walk: c.walk || 0, moving: !!c.moving,
+      stickers: isRemote ? [] : weaponStickersFor(wid), scale: 1.24, walk: c.walk || 0, moving: !!c.moving,
       glove: gloveDrawParams().glove, mirrorHands: false
     });
   }
@@ -2607,6 +2614,7 @@ const Game = (() => {
     const targets = state.mode === 'online' ? Array.from(state.remotes.values()) : state.bots;
     for (const t of targets) {
       if (!t.alive) continue;
+      if (state.spectating && t === state.spectating) continue;
       const ally = t.team === 'ct';
       const enemyTeam = t.team === 't';
       const tp = [t.x, (t.crouch ? 1.78 : 2.12), t.z];
@@ -2868,7 +2876,7 @@ const Game = (() => {
     const swayY = Math.abs(Math.cos(state.bob)) * 7 * scale * move + breathe * scale * (1 - ads * 0.6);
     const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
     const dip = p.reload > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 150 * scale : 0;
-    const kick = state.kick;
+    const kick = spec ? 0 : state.kick;
     const hipX = W * 0.565, hipY = H - 198 * scale + 22 * scale;
     const adsX = W / 2 - 252 * scale, adsY = H / 2 - 46 * scale;
     const baseX = lerp(hipX, adsX, ads) + swayX - kick * 12 * scale;
@@ -2984,7 +2992,7 @@ const Game = (() => {
     const swayY = Math.abs(Math.cos(state.bob)) * 6 * scale * move + breathe * scale * (1 - ads * 0.6);
     const reloadK = p.reload > 0 ? 1 - p.reload / p.reloadTotal : 0;
     const dip = p.reload > 0 ? Math.sin(clamp(reloadK, 0, 1) * Math.PI) * 120 * scale : 0;
-    const kick = state.kick;
+    const kick = spec ? 0 : state.kick;
     const hipX = W * 0.60, hipY = H - 150 * scale;
     const adsX = W / 2 - 80 * scale, adsY = H / 2 + 26 * scale;
     const baseX = lerp(hipX, adsX, ads) + swayX - kick * 10 * scale;

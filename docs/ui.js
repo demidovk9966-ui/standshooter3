@@ -4,7 +4,7 @@
    СТАНДШУТЕР 3 — лобби и огромные вкладки (инвентарь, клан, друзья, настройки)
    ========================================================= */
 
-const HUB_TITLES = { shop: 'МАГАЗИН', inventory: 'ИНВЕНТАРЬ', clan: 'НАСТРОЙКА КЛАНА', friends: 'ДРУЗЬЯ', settings: 'НАСТРОЙКА ИГРЫ' };
+const HUB_TITLES = { shop: 'МАГАЗИН', inventory: 'ИНВЕНТАРЬ', clan: 'НАСТРОЙКА КЛАНА', friends: 'ДРУЗЬЯ', settings: 'НАСТРОЙКА ИГРЫ', battlepass: 'BATTLE PASS', market: 'РЫНОК' };
 const QUALITY_LABELS = { low: 'Низкое', medium: 'Среднее', high: 'Высокое' };
 
 let HUB_TAB = null;
@@ -486,6 +486,8 @@ function renderHub() {
   else if (HUB_TAB === 'clan') body.innerHTML = renderClanHub();
   else if (HUB_TAB === 'friends') { body.innerHTML = renderFriendsSkeleton(); refreshFriendsHub(); renderLobbyChat(); }
   else if (HUB_TAB === 'settings') { body.innerHTML = renderSettingsHub(); refreshNetStatusBox(); }
+  else if (HUB_TAB === 'battlepass') body.innerHTML = bpRenderBattlePassHtml();
+  else if (HUB_TAB === 'market') body.innerHTML = bpRenderMarketHtml();
   else body.innerHTML = renderShopHub();
 }
 
@@ -526,69 +528,7 @@ function invKnifeCardsHtml() {
   }).join('');
 }
 
-function renderInventoryHub() {
-  if (!INV_SELECTED || !SKINS[INV_SELECTED]) INV_SELECTED = SAVE.equipped;
-  const sel = SKINS[INV_SELECTED] || SKINS.ash;
-  const owned = SAVE.owned.includes(sel.id), eq = SAVE.equipped === sel.id;
-  const acc = SAVE.shots ? Math.round(SAVE.hits / SAVE.shots * 100) : 0;
-  let action;
-  if (eq) action = '<button class="primary big" disabled>ЭКИПИРОВАНО</button>';
-  else if (owned) action = '<button class="primary big" id="invEquipBtn">ЭКИПИРОВАТЬ</button>';
-  else action = '<button class="primary big" id="invBuyBtn"' + (SAVE.silver < sel.price ? ' disabled' : '') + '>КУПИТЬ ЗА ◆ ' + sel.price + '</button>';
-  const notEnough = !owned && SAVE.silver < sel.price ? '<span class="hint-text">Не хватает ◆ ' + (sel.price - SAVE.silver) + ' — сыграйте матч или заберите ежедневную награду.</span>' : '';
-
-  const statsHtml = sel.stats.map((v, i) =>
-    '<div class="stat-row"><span>' + STAT_LABELS[i] + '</span><div class="stat-bar"><i style="width:' + v + '%"></i></div><b>' + v + '</b></div>'
-  ).join('');
-
-  const cards = SHOP_ORDER.map(id => {
-    const sk = SKINS[id];
-    const own = SAVE.owned.includes(id), cur = SAVE.equipped === id, selected = id === sel.id;
-    return '<button type="button" class="skin-card' + (selected ? ' selected' : '') + (cur ? ' equipped' : '') + (own ? '' : ' locked') + '" data-skin="' + id + '">' +
-      '<div class="skin-swatch" style="background:linear-gradient(135deg,' + sk.c1 + ',' + sk.c2 + ' 55%,' + sk.hi + ')"></div>' +
-      '<h4>' + esc(sk.name) + '</h4><small class="' + rarityClass(sk) + '">' + esc(sk.rarityName) + ' · скин S3-ШТУРМ</small>' +
-      '<div class="skin-price"><span>' + (own ? (cur ? 'Экипирован' : 'В коллекции') : '◆ ' + sk.price) + '</span>' +
-      '<em>' + (own ? 'ЕСТЬ' : 'КУПИТЬ') + '</em></div></button>';
-  }).join('');
-
-  const ownedCount = SAVE.owned.length;
-  return '<div class="hub-page inv-page">' +
-    '<div class="inv-top">' +
-      '<section class="inv-hero card" style="--glow:' + sel.rgb + '">' +
-        '<div class="inv-hero-head">' +
-          '<span class="eyebrow">ВИТРИНА · ОСНОВНОЕ ОРУЖИЕ</span>' +
-          '<h2>S3-ШТУРМ <b>AK</b> · ' + esc(sel.name.toUpperCase()) + '</h2>' +
-          '<p>Штурмовая винтовка под патрон 7.62. Магазин на 30 патронов, реальные пули-снаряды, отдача и прицеливание по ПКМ.</p>' +
-        '</div>' +
-        '<div class="inv-gun"><div class="inv-gun-glow"></div>' + gunSvg(sel, 'inv_' + sel.id) +
-          '<div class="inv-gun-tag"><b>' + esc(sel.name) + '</b><i class="' + rarityClass(sel) + '">' + esc(sel.rarityName) + '</i></div>' +
-        '</div>' +
-        '<div class="inv-stats">' + statsHtml + '</div>' +
-        '<div class="inv-actions">' + action + '<button class="secondary big" data-hub-go="shop">В МАГАЗИН</button>' + notEnough + '</div>' +
-      '</section>' +
-      '<aside class="inv-side">' +
-        '<div class="card"><div class="card-head"><h3>Статистика</h3><span>профиль</span></div>' +
-          '<div class="inv-summary">' +
-            '<div class="inv-mini"><i>Монеты</i><b class="gold">◆ ' + SAVE.silver + '</b></div>' +
-            '<div class="inv-mini"><i>Убийств</i><b class="cyan">' + SAVE.kills + '</b></div>' +
-            '<div class="inv-mini"><i>Точность</i><b class="green">' + acc + '%</b></div>' +
-            '<div class="inv-mini"><i>Уровень</i><b>' + SAVE.level + ' · ' + esc(rankOf(SAVE.level)) + '</b></div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="card inv-loadout"><div class="card-head"><h3>Экипировка</h3><span>' + ownedCount + ' / ' + SHOP_ORDER.length + ' скинов</span></div>' +
-          '<div class="loadout-slot"><div class="ls-ico">✦</div><div><b>Основное оружие</b><i>S3-ШТУРМ AK · 7.62</i></div><em>30 / ' + MAX_RESERVE_HINT + '</em></div>' +
-          '<div class="loadout-slot"><div class="ls-ico">◈</div><div><b>Скин оружия</b><i>' + esc((SKINS[SAVE.equipped] || SKINS.ash).name) + '</i></div><em>АКТИВЕН</em></div>' +
-          '<div class="loadout-slot"><div class="ls-ico">✚</div><div><b>Броня</b><i>Штурмовой жилет · 100 HP</i></div><em>ГОТОВ</em></div>' +
-          '<div class="loadout-slot"><div class="ls-ico">⚑</div><div><b>Клан</b><i>' + (SAVE.clan.tag ? '[' + esc(SAVE.clan.tag) + '] ' + esc(SAVE.clan.name || 'Клан') : 'Клан не выбран') + '</i></div><em>' + (SAVE.clan.tag ? 'БОНУС +5%' : 'НЕТ') + '</em></div>' +
-        '</div>' +
-      '</aside>' +
-    '</div>' +
-    '<section class="card"><div class="card-head"><h3>Коллекция скинов</h3><span>Нажмите на карточку для предпросмотра · экипирован: ' + esc((SKINS[SAVE.equipped] || SKINS.ash).name) + '</span></div>' +
-      '<div class="skin-grid">' + cards + '</div></section>' +
-    '<section class="card"><div class="card-head"><h3>Оружие и скины</h3><span>купленные стволы и выбранные скины</span></div><div class="shop-grid">' + invWeaponCardsHtml() + '</div></section>' +
-    '<section class="card"><div class="card-head"><h3>Ножи в коллекции</h3><span>купленные ножи · выберите любой</span></div><div class="shop-grid">' + invKnifeCardsHtml() + '</div></section>' +
-  '</div>';
-}
+function renderInventoryHub() { return bpRenderInventoryHtml(); }
 const MAX_RESERVE_HINT = 180;
 
 function equipSkin(id) {
@@ -1013,7 +953,7 @@ function renderSettingsHub() {
     '<div class="settings-grid">' +
       '<section class="card settings-card"><h3><i>◎</i>Управление</h3>' +
         '<div class="set-row"><div class="set-label"><b>Чувствительность мыши</b><span>Курсор скрывается в бою, обзор — движением мыши влево-вправо и вверх-вниз</span></div><div class="set-ctrl"><input type="range" id="setSens" min="0.3" max="3" step="0.05" value="' + s.sens + '"><span class="val" id="vSens">' + (+s.sens).toFixed(2) + '</span></div></div>' +
-        '<div class="set-row"><div class="set-label"><b>Угол обзора (FOV)</b><span>Больше значение — шире обзор по сторонам</span></div><div class="set-ctrl"><input type="range" id="setFov" min="65" max="115" step="1" value="' + s.fov + '"><span class="val" id="vFov">' + s.fov + '°</span></div></div>' +
+        '<div class="set-row"><div class="set-label"><b>Угол обзора (FOV)</b><span>Больше значение — шире обзор по сторонам</span></div><div class="set-ctrl"><input type="range" id="setFov" min="0" max="120" step="1" value="' + s.fov + '"><span class="val" id="vFov">' + s.fov + '°</span></div></div>' +
         '<div class="set-row"><div class="set-label"><b>Инверсия мыши по Y</b><span>Поменять вертикальное направление обзора</span></div><div class="set-ctrl"><button type="button" class="toggle' + (s.invert ? ' on' : '') + '" id="setInv" data-toggle="invert" aria-label="Инверсия мыши"></button></div></div>' +
         '<div class="set-row"><div class="set-label"><b>Прицеливание</b><span>Удерживайте ПКМ — прицел приближается, разброс меньше</span></div><div class="set-ctrl"><span class="val">ПКМ</span></div></div>' +
       '</section>' +
@@ -1120,7 +1060,7 @@ function confirmReset() {
    ВКЛАДКА «МАГАЗИН»
    ========================================================= */
 let SHOP_TAB = 'skins';
-const SHOP_TABS = [['skins', 'Скины'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['wskins', 'Скины оружия'], ['stickers', 'Стикеры'], ['gloves', 'Перчатки'], ['packs', 'Наборы'], ['currency', 'Голда'], ['admin', 'Админ-скины']];
+const SHOP_TABS = [['skins', 'Скины'], ['cases', 'Кейсы'], ['weapons', 'Оружие'], ['knives', 'Ножи'], ['wskins', 'Скины оружия'], ['stickers', 'Стикеры'], ['gloves', 'Перчатки'], ['packs', 'Наборы'], ['currency', 'Голда'], ['admin', 'Админ-скины']];
 function shopBuySticker(id) {
   const st = STICKERS[id]; if (!st) return;
   SAVE.ownedStickers = SAVE.ownedStickers || [];
@@ -1234,7 +1174,7 @@ function renderAdminShopHtml() {
 }
 function renderShopHub() {
   let content = '';
-  if (SHOP_TAB === 'knives') {
+  if (SHOP_TAB === 'cases') { content = bpRenderCasesHtml(); } else if (SHOP_TAB === 'knives') {
     content = '<div class="shop-grid">' + KNIFE_ORDER.map(id => {
       const k = KNIVES[id], own = SAVE.ownedKnives.includes(id), eq = SAVE.equippedKnife === id;
       const btn = own ? (eq ? '<span class="owned-tag">ЭКИПИРОВАНО</span>' : '<button type="button" data-knife-equip="' + id + '">Экипировать</button>')
@@ -1433,7 +1373,7 @@ function bindHubEvents() {
       SAVE.settings.sens = clamp(+t.value || 1, 0.3, 3); saveNow();
       const v = $('#vSens'); if (v) v.textContent = (+SAVE.settings.sens).toFixed(2);
     } else if (t.id === 'setFov') {
-      SAVE.settings.fov = clamp(+t.value || 88, 65, 115); saveNow();
+      const fv = Number(t.value); SAVE.settings.fov = clamp(Number.isFinite(fv) ? fv : 88, 0, 120); saveNow();
       const v = $('#vFov'); if (v) v.textContent = SAVE.settings.fov + '°';
     } else if (t.id === 'setVol') {
       SAVE.settings.volume = clamp(+t.value || 0, 0, 100); saveNow(); Sound.volume(SAVE.settings.volume);

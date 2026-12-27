@@ -306,6 +306,7 @@ const DEFAULT_SAVE = {
   daily: { last: '', streak: 0 },
   account: { id: '', token: '' },
   friends: [],
+  inventory: [], equippedItem: '', casesOpened: 0, battlePass: { xp: 0, claimed: [] },
   relayFriends: [], relayFriendProfiles: []
 };
 
@@ -390,6 +391,10 @@ function loadSave() {
   if (!CLAN_EMBLEMS.some(e => e.id === out.clan.emblem)) out.clan.emblem = 's3';
   if (!/^#[0-9a-f]{6}$/i.test(out.clan.color || '')) out.clan.color = '#ff7a1a';
   out.clan.tag = String(out.clan.tag || '').toUpperCase().replace(/[^A-ZА-Я0-9]/g, '').slice(0, 5);
+  out.inventory = Array.isArray(s.inventory) ? s.inventory.filter(x => x && x.uid && x.weapon).slice(0, 200).map(x => ({ uid: String(x.uid), skin: String(x.skin || ''), weapon: String(x.weapon), knife: String(x.knife || ''), name: String(x.name || 'Скин'), rarity: ['common','rare','epic','legendary','arcane'].includes(x.rarity) ? x.rarity : 'common', col: String(x.col || 'winter'), c: Array.isArray(x.c) && x.c.length === 4 ? x.c.slice(0, 4).map(String) : ['#333333','#888888','#dddddd','#111111'], statTrak: !!x.statTrak, kills: Math.max(0, +x.kills || 0) })) : [];
+  out.equippedItem = typeof s.equippedItem === 'string' ? s.equippedItem : '';
+  out.casesOpened = Math.max(0, +s.casesOpened || 0);
+  out.battlePass = { xp: Math.max(0, +((s.battlePass && s.battlePass.xp) || 0)), claimed: Array.isArray(s.battlePass && s.battlePass.claimed) ? Array.from(new Set(s.battlePass.claimed.map(Number).filter(n => n >= 1 && n <= 6))) : [] };
   return out;
 }
 let SAVE = loadSave();
