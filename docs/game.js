@@ -120,6 +120,7 @@ function knifeModelKey(k) {
   if (!k) return 'knife_kitchen';
   if (k.type === 'butterfly') return 'knife_butterfly';
   if (k.type === 'karambit') return 'knife_karambit';
+  if (k.type === 'm9') return 'knife_m9';
   return 'knife_kitchen';
 }
 function gloveDrawParams(id) {
@@ -263,13 +264,7 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
   }
   if (k.type === 'm9') {
     const rx = 0.34 - sw * 1.2 + (spin ? Math.sin(spin * 1.4) * 0.12 : 0);
-    const mat = drawModel(r, key, x, y, z, rx, yaw, 0.2, sc * 1.3, { palette: pal, hands: false });
-    if (mat && r.boxMat) {
-      const dark = [0.10, 0.12, 0.15];
-      r.boxMat(mat, 0, 0.05, 0.02, 0.16, 0.045, 0.07, dark, 0.1);
-      r.boxMat(mat, 0, -0.03, -0.24, 0.11, 0.11, 0.06, [0.2, 0.23, 0.28], 0.1);
-    }
-    return mat;
+    return drawModel(r, key, x, y, z, rx, yaw, 0.2, sc * 1.3, { palette: pal, hands: false });
   }
   const rx = (k.type === 'karambit' ? 0.18 : 0.32) - sw * 1.1;
   return drawModel(r, key, x, y, z, rx, yaw, 0.22, sc * 0.95, { palette: pal, hands: false });
@@ -1323,6 +1318,7 @@ const Game = (() => {
       if (sl) sl.ammo = p.ammo;
     }
     state.fireCd = w.fireCd; state.muzzleFlash = 0.06; state.kick = 1;
+    if (w.id === 'dualies') { state.dualSide = state.dualSide === 0 ? 1 : 0; state.dualKick = 1; }
     const adsK = state.adsT;
     state.recoil = Math.min(1.7, state.recoil + (w.id === 'pistol' ? 0.3 : 0.38) * (adsK > 0.5 ? 0.72 : 1));
     state.recoilYaw = clamp(state.recoilYaw + rnd(-1, 1) * 0.008 * (0.4 + state.recoil * 0.6), -0.07, 0.07);
@@ -1792,6 +1788,7 @@ const Game = (() => {
     state.fireCd = Math.max(0, state.fireCd - dt);
     state.muzzleFlash = Math.max(0, state.muzzleFlash - dt);
     state.kick = Math.max(0, state.kick - dt * 7.5);
+    state.dualKick = Math.max(0, (state.dualKick || 0) - dt * 7.5);
     state.recoil = Math.max(0, state.recoil - dt * 2.8);
     state.recoilYaw = lerp(state.recoilYaw, 0, Math.min(1, dt * 5));
     state.hitMarker = Math.max(0, state.hitMarker - dt);
@@ -2426,80 +2423,102 @@ const Game = (() => {
       const drop = dip + Math.abs(bobY) * 0.3;
       const key = knifeModelKey(k);
       if (k.type === 'butterfly') {
-        // Анимация бабочки в духе CS:GO (3 фазы): складывание рукоятей → оборот вокруг шарнира → ловля и раскрытие.
-        // В покое нож просто открыт в правой руке; ЛКМ — быстрый замах-переворот.
-        let px = 0.255 + bobX - sw * 0.10;
-        let py = -0.135 + bobY - dip * 0.7 + sw * 0.05;
-        let pz = -0.44 - sw * 0.08;
-        let rx = 0.12 + sw * 0.28, ry = 0.08, rz = -0.22 + sw * 0.2;
-        let splay = 0.13 + sw * 0.42;
-        let spinZ = sw * 3.0, spinX = 0, spinY = 0, scaleK = 1.02;
+        // Бабочка как на референсе: открыта, клинок поднят вверх, рукоять в чёрной перчатке справа.
+        const it = t * 0.001;
+        let px = 0.205 + bobX - sw * 0.12 - insP * 0.03;
+        let py = -0.205 + bobY - dip * 0.7 + sw * 0.06 + Math.sin(it * 1.6) * 0.005 + insP * 0.08;
+        let pz = -0.47 - sw * 0.09 + insP * 0.03;
+        let rx = 1.04 + Math.sin(it * 1.25) * 0.03 + sw * 0.35 + insP * 0.12;
+        let ry = 0.16 + Math.sin(it * 0.9) * 0.045 - sw * 0.18 + insP * 0.45;
+        let rz = -0.34 + Math.sin(it * 1.05) * 0.035 + sw * 0.20 - insP * 0.22;
+        let splay = 0.11 + Math.sin(it * 2.1) * 0.010 + sw * 0.45;
+        let spinZ = Math.sin(it * 1.7) * 0.03 + sw * 2.6, spinX = 0, spinY = 0, scaleK = 1.12;
         if (insp > 0) {
+          // Осмотр: рукояти складываются, нож делает два оборота вокруг пальца, затем раскрывается.
           const u = insp;
-          const fold = u < 0.20 ? u / 0.20 : 1;                    // рукояти складываются
-          const openAgain = u > 0.80 ? (u - 0.80) / 0.20 : 0;     // рукояти раскрываются
-          const spinT = u < 0.20 ? 0 : (u < 0.82 ? (u - 0.20) / 0.62 : 1);
-          const spinAng = spinT * Math.PI * 4;                    // два полных оборота вокруг пальца
+          const fold = u < 0.18 ? u / 0.18 : 1;
+          const openAgain = u > 0.82 ? (u - 0.82) / 0.18 : 0;
+          const spinT = u < 0.18 ? 0 : (u < 0.84 ? (u - 0.18) / 0.66 : 1);
+          const spinAng = spinT * Math.PI * 4;
           const arc = Math.sin(spinT * Math.PI);
-          splay = 0.13 * Math.max(0, 1 - Math.sin(Math.min(1, fold) * Math.PI)) + 0.02 + openAgain * 0.11;
-          spinZ = spinAng * 1.0;
-          spinX = Math.sin(spinT * Math.PI * 2) * 0.20;
-          spinY = Math.sin(spinT * Math.PI) * 0.35;
-          px += -0.03 * arc;
-          py += 0.13 * arc - 0.03 * Math.sin(u * Math.PI);
-          pz += 0.03 * arc;
-          rx += 0.25 * Math.sin(u * Math.PI);
-          ry += 0.25 * Math.sin(u * Math.PI * 2);
-          rz += 0.28 * arc;
+          splay = 0.11 * (1 - Math.min(1, fold)) + 0.025 + openAgain * 0.10;
+          spinZ = spinAng;
+          spinX = Math.sin(spinT * Math.PI * 2) * 0.16;
+          spinY = Math.sin(spinT * Math.PI) * 0.20;
+          px += -0.02 * arc;
+          py += 0.12 * arc;
+          pz += 0.035 * arc;
+          rx += 0.10 * arc;
+          ry += 0.22 * Math.sin(u * Math.PI * 2);
+          rz += 0.14 * arc;
         }
         drawModel(R, key, px, py, pz, rx, ry, rz, scaleK, {
-          palette: kp, hands: true, spinZ, spinX, spinY,
-          parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }, isPistol: false, ...handOpts
+          palette: kp, hands: true, spinZ, spinX, spinY, mirrorHands: false,
+          parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }, isPistol: false,
+          glove: gp.glove, mirrorHands: false
         });
         return;
       }
       if (k.type === 'm9') {
-        // M9: тяжёлый штык-нож — при осмотре разворот клинка, удар широкий рубящий сверху-справа.
+        // M9: тяжёлый штык-нож с bowie-клинком и ребристой рукоятью, удар широкий рубящий.
         const p2 = insP;
         const px = 0.245 + bobX - sw * 0.24 - p2 * 0.04;
-        const py = -0.20 + bobY - drop + sw * 0.09 + p2 * 0.10;
-        const pz = -0.44 - sw * 0.13 + p2 * 0.03;
-        const rx = 0.82 - sw * 1.55 + p2 * 0.55 + Math.sin(insp * Math.PI * 2) * 0.18;
-        const ry = 0.26 - sw * 0.32 + (insp > 0 ? insp * Math.PI * 2 : 0);
-        const rz = -0.42 + sw * 0.95 - p2 * 0.22;
-        const mat = drawModel(R, key, px, py, pz, rx, ry, rz, 1.44, { palette: kp, hands: true, isPistol: false, ...handOpts });
-        if (mat && R.boxMat) {
-          const dark = [0.11, 0.13, 0.16];
-          R.boxMat(mat, 0.0, 0.05, 0.035, 0.17, 0.05, 0.075, dark, 0.12);       // гарда
-          R.boxMat(mat, 0.0, -0.035, -0.26, 0.12, 0.12, 0.065, [0.22, 0.25, 0.30], 0.12); // навершие
-          R.boxMat(mat, 0.0, 0.09, 0.03, 0.06, 0.035, 0.035, [0.30, 0.33, 0.38], 0.1);
-        }
+        const py = -0.195 + bobY - drop + sw * 0.09 + p2 * 0.10;
+        const pz = -0.47 - sw * 0.13 + p2 * 0.03;
+        const rx = 0.86 - sw * 1.55 + p2 * 0.50 + Math.sin(insp * Math.PI * 2) * 0.18;
+        const ry = 0.24 - sw * 0.32 + (insp > 0 ? insp * Math.PI * 2 : 0);
+        const rz = -0.40 + sw * 0.95 - p2 * 0.22;
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.22, { palette: kp, hands: true, mirrorHands: false, glove: gp.glove, isPistol: false });
         return;
       }
       if (k.type === 'karambit') {
-        // Керамбит как в Standoff: изогнутый клинок, кольцо на рукояти, вращение на пальце при осмотре.
+        // Керамбит: изогнутый коготь, кольцо навершия, вращение на пальце при осмотре.
         const spinT = insp > 0 ? insp : 0;
         const spinX = spinT * Math.PI * 2;
-        const px = 0.255 + bobX - sw * 0.16 - insP * 0.03;
-        const py = -0.185 + bobY - drop + sw * 0.055 + insP * 0.08;
-        const pz = -0.43 - sw * 0.09;
-        const rx = 0.52 - sw * 1.15 + bobY * 0.8 + insP * 0.25;
+        const px = 0.250 + bobX - sw * 0.16 - insP * 0.03;
+        const py = -0.190 + bobY - drop + sw * 0.055 + insP * 0.08;
+        const pz = -0.45 - sw * 0.09;
+        const rx = 0.54 - sw * 1.15 + bobY * 0.8 + insP * 0.25;
         const ry = 0.16 - sw * 0.18 + insP * 0.55;
         const rz = -0.32 + sw * 0.85 - insP * 0.3;
-        const mat = drawModel(R, key, px, py, pz, rx, ry, rz, 1.04, { palette: kp, hands: true, spinX, isPistol: false, ...handOpts });
-        if (mat && R.boxMat) {
-          R.boxMat(mat, 0.0, -0.055, 0.09, 0.075, 0.02, 0.075, kp[0], 0.15);   // акцент кольца
-        }
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.06, { palette: kp, hands: true, spinX, mirrorHands: false, glove: gp.glove, isPistol: false });
         return;
       }
       const rx = 0.92 - sw * 1.35 + bobY * 0.8 + insP * 0.25;
       const ry = 0.24 - sw * 0.18 + insP * 0.55;
       const rz = -0.46 + sw * 0.85;
       drawModel(R, key, 0.255 + bobX - sw * 0.17 - insP * 0.04, -0.195 + bobY - drop + sw * 0.055 + insP * 0.08, -0.43 - sw * 0.09,
-        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, ...handOpts });
+        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, mirrorHands: false, glove: gp.glove });
       return;
     }
     const isPistol = w.cat === 'pistol';
+    if (w.id === 'dualies') {
+      // Две беретты: правая и левая в отдельных руках; после каждого выстрела отдача и вспышка чередуются.
+      const side = state.dualSide === 1 ? 1 : 0; // 0 — правая, 1 — левая
+      const dk = state.dualKick || 0;
+      const bp = weaponPaletteById('dualies');
+      const baseX = 0.155, baseY = -0.185, baseZ = -0.445;
+      for (const s of [0, 1]) {
+        const isL = s === 1, sgn = isL ? -1 : 1;
+        const kk = side === s ? dk : 0;
+        const px = sgn * (baseX + 0.010) + (isL ? -bobX : bobX) * 0.5 - sgn * insP * 0.04;
+        const py = baseY + bobY - dip + kk * 0.030 + insP * 0.07;
+        const pz = baseZ + kk * 0.062 + (isL ? 0.008 : 0) + insP * 0.03;
+        const rx = 0.035 - kk * 0.34 + dip * 0.5 - insP * 0.20;
+        const ry = -sgn * (0.075 - blend * 0.075) + insP * 0.45 * sgn;
+        const rz = sgn * (-0.035) * (1 - blend) + sgn * 0.03;
+        drawModel(R, 'beretta', px, py, pz, rx, ry, rz, 1.10, {
+          palette: bp, hands: true, extraHandsKey: 'hand_single', replaceHands: true,
+          mirrorHands: isL, glove: gp.glove, isPistol: true
+        });
+        if (state.muzzleFlash > 0 && side === s && ads < 0.6) {
+          const mx = px + sgn * 0.012, my = py + 0.052 * 1.08, mz = pz - 0.19;
+          R.boxRot(mx, my, mz, 0.14, 0.14, 0.2, [1.0, 0.72, 0.24], 0, 0, 0, 0.95);
+          R.boxRot(mx, my, mz - 0.09, 0.065, 0.065, 0.2, [1.0, 0.94, 0.76], 0, 0, 0, 1);
+        }
+      }
+      return;
+    }
     const key = weaponModelKey(state.weapon);
     const hs = w.handsKey || (isPistol ? 'pistol' : 'rifle');
     const sc = w.viewScale || (isPistol ? 1.05 : 0.92);
