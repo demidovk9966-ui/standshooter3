@@ -2448,7 +2448,7 @@ const Game = (() => {
         let ry = 0.16 + Math.sin(it * 0.9) * 0.045 - sw * 0.18 + insP * 0.45;
         let rz = -0.34 + Math.sin(it * 1.05) * 0.035 + sw * 0.20 - insP * 0.22;
         let splay = 0.11 + Math.sin(it * 2.1) * 0.010 + sw * 0.45;
-        let spinZ = Math.sin(it * 1.7) * 0.03 + sw * 2.6, spinX = 0, spinY = 0, scaleK = 1.45;
+        let spinZ = Math.sin(it * 1.7) * 0.03 + sw * 2.6, spinX = 0, spinY = 0, scaleK = 1.12;
         if (insp > 0) {
           // Осмотр: рукояти складываются, нож делает два оборота вокруг пальца, затем раскрывается.
           const u = insp;
@@ -2484,7 +2484,7 @@ const Game = (() => {
         const rx = 0.86 - sw * 1.55 + p2 * 0.50 + Math.sin(insp * Math.PI * 2) * 0.18;
         const ry = 0.24 - sw * 0.32 + (insp > 0 ? insp * Math.PI * 2 : 0);
         const rz = -0.40 + sw * 0.95 - p2 * 0.22;
-        drawModel(R, key, px, py, pz, rx, ry, rz, 1.55, { palette: kp, hands: true, mirrorHands: false, glove: gp.glove, isPistol: false });
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.22, { palette: kp, hands: true, mirrorHands: false, glove: gp.glove, isPistol: false });
         return;
       }
       if (k.type === 'karambit') {
@@ -2497,14 +2497,14 @@ const Game = (() => {
         const rx = 0.54 - sw * 1.15 + bobY * 0.8 + insP * 0.25;
         const ry = 0.16 - sw * 0.18 + insP * 0.55;
         const rz = -0.32 + sw * 0.85 - insP * 0.3;
-        drawModel(R, key, px, py, pz, rx, ry, rz, 1.38, { palette: kp, hands: true, spinX, mirrorHands: false, glove: gp.glove, isPistol: false });
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.06, { palette: kp, hands: true, spinX, mirrorHands: false, glove: gp.glove, isPistol: false });
         return;
       }
       const rx = 0.92 - sw * 1.35 + bobY * 0.8 + insP * 0.25;
       const ry = 0.24 - sw * 0.18 + insP * 0.55;
       const rz = -0.46 + sw * 0.85;
       drawModel(R, key, 0.255 + bobX - sw * 0.17 - insP * 0.04, -0.195 + bobY - drop + sw * 0.055 + insP * 0.08, -0.43 - sw * 0.09,
-        rx, ry, rz, 1.34, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, mirrorHands: false, glove: gp.glove });
+        rx, ry, rz, 1.03, { palette: kp, hands: true, spinX: insp > 0 ? insp * Math.PI * 2 : 0, isPistol: false, mirrorHands: false, glove: gp.glove });
       return;
     }
     const isPistol = w.cat === 'pistol';
