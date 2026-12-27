@@ -9,6 +9,7 @@ if HERE not in sys.path:
 
 import lib_geometry as G
 import models_knives_v2 as K2
+import models_guns_v2 as G2
 
 BUILDERS = {
     'knife_butterfly': K2.build_knife_butterfly,
@@ -16,6 +17,9 @@ BUILDERS = {
     'knife_m9': K2.build_knife_m9,
     'beretta': K2.build_beretta,
     'hand_single': K2.build_hand_single,
+    'rifle': G2.build_rifle, 'ak12': G2.build_ak12, 'awp': G2.build_awp, 'm110': G2.build_m110,
+    'm40': G2.build_m40, 'm4a4': G2.build_m4a4, 'm4a1': G2.build_m4a1, 'mp5': G2.build_mp5,
+    'galil': G2.build_galil, 'pistol': G2.build_pistol,
 }
 
 # после "--" имена моделей; по умолчанию — все

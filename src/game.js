@@ -32,10 +32,23 @@ function rainbowPalette(seed) {
   const h = t + off;
   return [hslToRgb(h, 0.95, 0.55), hslToRgb(h + 0.22, 0.95, 0.68), hslToRgb(h + 0.48, 0.9, 0.80), hslToRgb(h + 0.74, 0.75, 0.16)];
 }
+const WEAPON_FACTORY = {
+  rifle: { c1: '#14161a', c2: '#7a1f24', c3: '#d9a0a0', c4: '#08090b' },
+  ak12: { c1: '#16181c', c2: '#b3202a', c3: '#e8e8e8', c4: '#0a0b0d' },
+  awp: { c1: '#2b2f2b', c2: '#b3202a', c3: '#e8ece8', c4: '#111316' },
+  m110: { c1: '#b01c28', c2: '#e9eef2', c3: '#ffffff', c4: '#141518' },
+  m40: { c1: '#204a66', c2: '#38b6d6', c3: '#eef7fb', c4: '#0f1a24' },
+  m4a4: { c1: '#2c4a2a', c2: '#7fbf3a', c3: '#e6f2d8', c4: '#11160f' },
+  m4a1: { c1: '#2c4a2a', c2: '#7fbf3a', c3: '#e6f2d8', c4: '#11160f' },
+  mp5: { c1: '#b21e2a', c2: '#f2f5f7', c3: '#ffffff', c4: '#15171b' },
+  galil: { c1: '#191b1d', c2: '#b6d43a', c3: '#e8f2c8', c4: '#0b0c0d' },
+  pistol: { c1: '#1f5f8f', c2: '#6ac7ee', c3: '#d6f3ff', c4: '#0d1116' }
+};
 function weaponPaletteById(weaponId, skinId) {
   if (typeof SAVE !== 'undefined' && SAVE.adminUnlocked && SAVE.adminRainbow && (!skinId || skinId === 'admin_rainbow')) return rainbowPalette(weaponId || 'weapon');
   if (skinId === 'admin_rainbow') return rainbowPalette(weaponId || 'weapon');
   const sid = skinId || (SAVE.weaponSkins && SAVE.weaponSkins[weaponId]) || 'factory';
+  if (sid === 'factory' && WEAPON_FACTORY[weaponId]) { const fp = WEAPON_FACTORY[weaponId]; return [rgb01(fp.c1), rgb01(fp.c2), rgb01(fp.c3), rgb01(fp.c4)]; }
   const sk = (typeof WEAPON_SKINS !== 'undefined' && WEAPON_SKINS[sid]) || (typeof WEAPON_SKINS !== 'undefined' ? WEAPON_SKINS.factory : null);
   if (!sk || sk.admin) return [[0.18, 0.23, 0.30], [0.56, 0.65, 0.74], [0.88, 0.92, 0.96], [0.08, 0.10, 0.13]];
   return [rgb01(sk.c1, '#2f3b4d'), rgb01(sk.c2, '#9fb2c8'), rgb01(sk.c3, '#eef4fb'), rgb01(sk.c4, '#141a22')];

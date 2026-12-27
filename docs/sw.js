@@ -1,5 +1,5 @@
 /* СТАНДШУТЕР 3 — сервис-воркер PWA: свежая сеть, офлайн-фолбэк из кэша */
-const CACHE = 'standshooter3-v2.11.0';
+const CACHE = 'standshooter3-v2.11.0b';
 const ASSETS = [
   './', './index.html', './style.css', './core.js', './game.js', './ui.js',
   './shared/maps.js', './shared/models-data.js', './manifest.webmanifest', './icons/icon.svg',
