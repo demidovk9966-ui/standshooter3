@@ -14,150 +14,193 @@
 <div id="app">
 
   <!-- ================= ЛОББИ ================= -->
-  <div id="lobby" class="lobby">
+  <div id="lobby" class="lobby s2-lobby">
 
-    <aside class="side">
-      <div class="brand">
-        <div class="brand-mark">S3</div>
-        <div class="brand-text">
-          <div class="brand-title">СТАНДШУТЕР <span>3</span></div>
-          <div class="brand-sub">тактический шутер · ремастер</div>
-        </div>
-      </div>
-
-      <nav class="side-nav">
-        <button class="nav-btn" id="btnShop" data-hub="shop">
+    <aside class="side s2-rail">
+      <nav class="side-nav s2-rail-nav">
+        <button class="nav-btn" id="btnShop" data-hub="shop" title="Магазин">
           <span class="nav-ico">▣</span><span class="nav-label"><b>Магазин</b><i>скины и предложения</i></span>
         </button>
-        <button class="nav-btn" id="btnInventory" data-hub="inventory">
+        <button class="nav-btn" id="btnInventory" data-hub="inventory" title="Инвентарь">
           <span class="nav-ico">▤</span><span class="nav-label"><b>Инвентарь</b><i>оружие и скины</i></span>
         </button>
-        <button class="nav-btn" id="btnBattlePass" data-hub="battlepass"><span class="nav-ico">★</span><span class="nav-label"><b>Battle Pass</b><i>новогодний пропуск</i></span></button>
-        <button class="nav-btn" id="btnMarket" data-hub="market"><span class="nav-ico">◈</span><span class="nav-label"><b>Рынок</b><i>скины и коллекции</i></span></button>
-        <button class="nav-btn" id="btnClan" data-hub="clan">
-          <span class="nav-ico">◈</span><span class="nav-label"><b>Настройка клана</b><i>герб, тег, девиз</i></span>
+        <button class="nav-btn" id="btnBattlePass" data-hub="battlepass" title="Battle Pass">
+          <span class="nav-ico">★</span><span class="nav-label"><b>Battle Pass</b><i>новогодний пропуск</i></span>
         </button>
-        <button class="nav-btn" id="btnFriends" data-hub="friends">
+        <button class="nav-btn" id="btnMarket" data-hub="market" title="Рынок">
+          <span class="nav-ico">◈</span><span class="nav-label"><b>Рынок</b><i>скины и коллекции</i></span>
+        </button>
+        <button class="nav-btn" id="btnClan" data-hub="clan" title="Клан">
+          <span class="nav-ico">⬢</span><span class="nav-label"><b>Настройка клана</b><i>герб, тег, девиз</i></span>
+        </button>
+        <button class="nav-btn" id="btnFriends" data-hub="friends" title="Друзья">
           <span class="nav-ico">◎</span><span class="nav-label"><b>Друзья</b><i>кто в сети и в игре</i></span>
         </button>
-        <button class="nav-btn" id="btnSettings" data-hub="settings">
+        <button class="nav-btn" id="btnSettings" data-hub="settings" title="Настройки">
           <span class="nav-ico">⚙</span><span class="nav-label"><b>Настройка игры</b><i>управление, графика, звук</i></span>
         </button>
       </nav>
-
-      <div class="side-foot">
-        <div class="mini-stat"><span>Ваш ранг</span><b id="sideRank">Новобранец</b></div>
-        <div class="mini-stat"><span>Побед</span><b id="sideWins">0</b></div>
-        <div class="mini-stat"><span>Клан</span><b id="sideClan">—</b></div>
-        <div class="version">v2.13.7 · 2026</div>
+      <div class="s2-rail-foot">
+        <div class="brand-mark s2-rail-logo">S3</div>
+        <div class="version">v2.14.0</div>
       </div>
     </aside>
 
-    <section class="profile-col">
-      <div class="panel profile-card">
-        <div class="panel-head">
-          <span>Профиль игрока</span>
-          <span class="chip" id="profileChip">онлайн</span>
-          <!-- аккаунт: ID выдаётся сервером автоматически при первом входе -->
-        </div>
+    <section class="profile-col s2-left">
+      <div class="s2-card s2-profile-card">
         <div class="profile-top">
-          <div class="avatar" id="avatar">
+          <div class="avatar s2-avatar" id="avatar">
             <svg viewBox="0 0 64 64" aria-hidden="true">
               <defs>
                 <linearGradient id="avaGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stop-color="#ffb357"/><stop offset="1" stop-color="#ff7a1a"/>
+                  <stop offset="0" stop-color="#7cc0ff"/><stop offset="1" stop-color="#4a6cff"/>
                 </linearGradient>
               </defs>
-              <circle cx="32" cy="23" r="11" fill="url(#avaGrad)" opacity=".9"/>
-              <path d="M9 62c2-14 11-21 23-21s21 7 23 21z" fill="url(#avaGrad)" opacity=".85"/>
+              <circle cx="32" cy="23" r="11" fill="url(#avaGrad)" opacity=".95"/>
+              <path d="M9 62c2-14 11-21 23-21s21 7 23 21z" fill="url(#avaGrad)" opacity=".9"/>
             </svg>
             <span class="avatar-lvl" id="avatarLvl">1</span>
           </div>
           <div class="profile-id">
             <input id="playerName" class="name-input" maxlength="16" value="Игрок" spellcheck="false" aria-label="Имя игрока">
-            <div class="profile-sub">Звание: <b id="rankName">Новобранец</b></div>
-            <div class="profile-sub account-line">ID: <b id="profileAccountId">—</b> <button class="mini-btn" id="profileCopyId" type="button" title="Скопировать ID">Копировать</button> <button class="mini-btn" id="avatarPickBtn" type="button" title="Загрузить свою аватарку">Сменить аватар</button></div>
+            <div class="s2-rank-line">
+              <b id="rankName">Новобранец</b>
+              <span class="chip" id="profileChip">онлайн</span>
+            </div>
             <div class="xp-row"><span>Опыт</span><span id="xpText">0 / 500</span></div>
             <div class="xp-bar"><i id="xpBar"></i></div>
           </div>
         </div>
-        <div class="wallet" style="grid-template-columns:repeat(4,1fr)">
-          <div class="wallet-item"><span class="w-ico gold">◆</span><div><i>Серебро</i><b id="coins">0</b></div></div>
-          <div class="wallet-item"><span class="w-ico blue">★</span><div><i>Голда</i><b id="gold">0</b></div></div>
-          <div class="wallet-item"><span class="w-ico red">✦</span><div><i>Убийств</i><b id="statKills">0</b></div></div>
-          <div class="wallet-item"><span class="w-ico blue">✕</span><div><i>Точность</i><b id="statAcc">0%</b></div></div>
+        <div class="s2-profile-meta">
+          <span class="s2-account">ID: <b id="profileAccountId">—</b></span>
+          <button class="s2-icon-btn" id="profileCopyId" type="button" title="Скопировать ID">⧉</button>
+          <button class="s2-icon-btn" id="avatarPickBtn" type="button" title="Загрузить свою аватарку">Аватар</button>
+          <span class="s2-mini-stats"><i>Убийств</i> <b id="statKills">0</b> <i>Точность</i> <b id="statAcc">0%</b></span>
+        </div>
+        <div class="s2-hidden-meta" aria-hidden="true">
+          <span id="sideRank">Новобранец</span>
+          <span id="sideWins">0</span>
+          <span id="sideClan">—</span>
         </div>
       </div>
 
-      <div class="panel calib-panel">
+      <div class="s2-card s2-friends-panel">
+        <div class="s2-friends-head">
+          <span>Друзья</span>
+          <span class="chip dim" id="friendsCount">0 / 12</span>
+        </div>
+        <ul class="friend-list" id="friendsList"></ul>
+        <button class="ghost-btn" id="btnOpenFriends">+ Ещё друзья</button>
+      </div>
+
+      <div class="s2-left-links">
+        <button type="button" data-s2-hub="friends">ДРУЗЬЯ</button>
+        <button type="button" data-s2-hub="clan">КЛАН</button>
+        <button type="button" data-s2-hub="battlepass">ПРОПУСК</button>
+        <button type="button" data-s2-hub="market">РЫНОК</button>
+      </div>
+
+      <div class="panel calib-panel s2-hidden-panel" aria-hidden="true">
         <div class="panel-head">
           <span>Калибровка и ранги</span>
           <span class="chip dim">10 каток</span>
         </div>
         <div class="calib-box" id="calibBox"></div>
       </div>
-
-      <div class="panel friends-panel">
-        <div class="panel-head">
-          <span>Друзья</span>
-          <span class="chip dim" id="friendsCount">0 / 12</span>
-        </div>
-        <ul class="friend-list" id="friendsList"></ul>
-        <button class="ghost-btn" id="btnOpenFriends">Открыть вкладку друзей →</button>
-      </div>
     </section>
 
-    <section class="stage" id="stage">
+    <section class="stage s2-stage" id="stage">
       <canvas id="sceneCanvas"></canvas>
-      <div class="stage-vignette"></div>
-      <div class="stage-top">
-        <div class="stage-badge">Сезон 3 · «Зимний рубеж» · Большие карты</div>
-        <div class="stage-top-right">
-          <button class="net-pill" id="netPill" title="Открыть вкладку друзей"><i></i><span id="netPillText">подключение…</span></button>
-          <div class="stage-fps" id="sceneFps">—</div>
-        </div>
-      </div>
-      <div class="stage-center">
-        <div class="stage-kicker">добро пожаловать в</div>
-        <h1 class="stage-title">СТАНДШУТЕР <em>3</em></h1>
-        <p class="stage-desc" id="stageDesc">Онлайн-перестрелки до 20 убийств, честные пули, плавное движение и полностью переработанное лобби.</p>
-        <div class="mode-switch" id="modeSwitch">
-          <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>FFA до 20 килов</span></button>
-          <button id="modeTdm" data-mode="tdm"><i></i><b>КОМАНДНЫЙ БОЙ</b><span>спецназ против террористов</span></button>
-          <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>закупка, бомба и дефьюзер</span></button>
-          <button id="modeAllies" data-mode="allies"><i></i><b>СОЮЗНИКИ 2×2</b><span>калибровка · с другом против ботов</span></button>
-          <button id="modeTsarev" data-mode="tsarev"><i></i><b>ЦАРЁВЫ 5×5</b><span>Сэндстоун · калибровка</span></button>
-          <button id="modeDuel" data-mode="duel"><i></i><b>ДУЭЛЬ 1×1</b><span>калибровка · с другом или ботом</span></button>
-        </div>
-        <div class="side-switch" id="sideSwitch">
-          <button type="button" data-side="ct" class="active">СПЕЦНАЗ</button>
-          <button type="button" data-side="t">ТЕРРОРИСТЫ</button>
-        </div>
-      </div>
-      <div class="stage-bottom">
-        <div class="hint" id="stageHint"><kbd>WASD</kbd> движение <kbd>ЛКМ</kbd> огонь <kbd>ПКМ</kbd> прицел <kbd>R</kbd> перезарядка <kbd>Shift</kbd> бег</div>
-      </div>
+      <div class="stage-vignette s2-vignette"></div>
       <div class="scan"></div>
     </section>
 
-    <aside class="right-col">
-      <div class="panel daily-panel">
-        <div class="panel-head"><span>Ежедневная награда</span><span class="chip gold" id="dailyStreak">серия 0</span></div>
-        <div class="daily-rewards" id="dailyRewards"></div>
-        <button class="claim-btn" id="btnDaily">Забрать награду</button>
-      </div>
+    <div class="s2-topright">
+      <div class="s2-cur s2-cur-silver" title="Серебро"><i>◆</i><b id="coins">0</b></div>
+      <div class="s2-cur s2-cur-gold" title="Голда"><i>★</i><b id="gold">0</b></div>
+      <button class="net-pill" id="netPill" title="Открыть вкладку друзей"><i></i><span id="netPillText">подключение…</span></button>
+      <div class="stage-fps" id="sceneFps">—</div>
+    </div>
 
-      <div class="panel map-panel">
-        <div class="panel-head"><span>Выбор карты</span><span class="chip dim" id="mapPlayers">—</span></div>
-        <div class="map-list" id="mapList"></div>
-        <div class="map-desc" id="mapDesc">Арена «Ядро»: симметричная карта с центральной платформой.</div>
+    <aside class="right-col s2-right">
+      <div class="s2-promos">
+        <button class="s2-promo s2-promo-update" data-s2-hub="battlepass" type="button">
+          <span class="s2-promo-tag">ОБНОВЛЕНИЕ 2.14</span>
+          <b>ЗИМНИЙ СЕЗОН</b>
+          <i>Новые карты и коллекции</i>
+        </button>
+        <button class="s2-promo s2-promo-gold" data-s2-hub="battlepass" type="button">
+          <span class="s2-promo-tag">GOLD PASS</span>
+          <b>BATTLE PASS</b>
+          <i>Зимний пропуск · 30 уровней</i>
+        </button>
+        <button class="s2-promo s2-promo-event" data-s2-hub="shop" type="button">
+          <span class="s2-promo-ico">▣</span>
+          <b>СОБЫТИЯ</b>
+          <i>Кейсы и скины</i>
+        </button>
+        <button class="s2-promo s2-promo-winter" data-s2-hub="market" type="button">
+          <span class="s2-promo-tag">WINTER CASE</span>
+          <b>ЗИМНЯЯ КОЛЛЕКЦИЯ</b>
+          <i>Рынок предметов</i>
+        </button>
       </div>
-
-      <button class="play-btn" id="btnPlay">
-        <span class="play-main">ИГРАТЬ</span>
-        <span class="play-sub" id="playSub">онлайн · свободная перестрелка</span>
-      </button>
+      <div class="s2-right-bottom">
+        <div class="s2-quick-row">
+          <button type="button" class="s2-quick s2-quick-mode" id="s2ChangeMode">
+            <span>СМЕНИТЬ РЕЖИМ</span>
+            <i>▾</i>
+          </button>
+          <button type="button" class="s2-quick s2-quick-play" id="s2QuickMapBtn">
+            <span>РАЗВЛЕЧЕНИЯ</span>
+            <b id="s2QuickMap">CORE</b>
+          </button>
+        </div>
+        <button class="play-btn s2-play" id="btnPlay">
+          <span class="play-main">ИГРАТЬ</span>
+          <span class="play-sub" id="playSub">онлайн · свободная перестрелка</span>
+        </button>
+      </div>
     </aside>
+
+    <div class="s2-drawer" id="s2Drawer" role="dialog" aria-label="Режим и карта">
+      <div class="s2-drawer-head">
+        <b>РЕЖИМ И КАРТА</b>
+        <button type="button" class="s2-drawer-close" id="s2DrawerClose" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="s2-drawer-body">
+        <div class="s2-drawer-sec">
+          <span>Сторона</span>
+          <div class="side-switch" id="sideSwitch">
+            <button type="button" data-side="ct" class="active">СПЕЦНАЗ</button>
+            <button type="button" data-side="t">ТЕРРОРИСТЫ</button>
+          </div>
+        </div>
+        <div class="s2-drawer-sec">
+          <span>Режим</span>
+          <div class="mode-switch" id="modeSwitch">
+            <button id="modeOnline" data-mode="online"><i></i><b>ОНЛАЙН</b><span>FFA до 20 килов</span></button>
+            <button id="modeTdm" data-mode="tdm"><i></i><b>КОМАНДНЫЙ БОЙ</b><span>спецназ против террористов</span></button>
+            <button id="modeBomb" data-mode="bomb"><i></i><b>ЗАКЛАДКА БОМБЫ</b><span>закупка, бомба и дефьюзер</span></button>
+            <button id="modeAllies" data-mode="allies"><i></i><b>СОЮЗНИКИ 2×2</b><span>калибровка · с другом против ботов</span></button>
+            <button id="modeTsarev" data-mode="tsarev"><i></i><b>ЦАРЁВЫ 5×5</b><span>Сэндстоун · калибровка</span></button>
+            <button id="modeDuel" data-mode="duel"><i></i><b>ДУЭЛЬ 1×1</b><span>калибровка · с другом или ботом</span></button>
+          </div>
+          <p class="stage-desc" id="stageDesc">Онлайн-перестрелки до 20 убийств, честные пули, плавное движение и полностью переработанное лобби.</p>
+        </div>
+        <div class="panel daily-panel s2-drawer-card">
+          <div class="panel-head"><span>Ежедневная награда</span><span class="chip gold" id="dailyStreak">серия 0</span></div>
+          <div class="daily-rewards" id="dailyRewards"></div>
+          <button class="claim-btn" id="btnDaily">Забрать награду</button>
+        </div>
+        <div class="panel map-panel s2-drawer-card">
+          <div class="panel-head"><span>Выбор карты</span><span class="chip dim" id="mapPlayers">—</span></div>
+          <div class="map-list" id="mapList"></div>
+          <div class="map-desc" id="mapDesc">Арена «Ядро»: симметричная карта с центральной платформой.</div>
+        </div>
+        <div class="hint" id="stageHint"><kbd>WASD</kbd> движение <kbd>ЛКМ</kbd> огонь <kbd>ПКМ</kbd> прицел <kbd>R</kbd> перезарядка <kbd>Shift</kbd> бег</div>
+      </div>
+    </div>
   </div>
 
   <!-- ================= ИГРА ================= -->

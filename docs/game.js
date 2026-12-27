@@ -286,20 +286,27 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
 /* ---------- Зимняя 3D-сцена лобби с игроком в центре ---------- */
 const LobbyScene = (() => {
   const canvas = $('#sceneCanvas');
-  const renderer = new Renderer(canvas, [0.075, 0.105, 0.155]);
+  const renderer = new Renderer(canvas, [0.085, 0.05, 0.22]);
+  renderer.skyTop = [0.022, 0.012, 0.075];
+  renderer.sun = [0.34, 0.19, 0.66];
   let running = false, t0 = performance.now(), fpsT = 0, frames = 0;
 
-  function drawSnow(r, now) {
-    for (let i = 0; i < 70; i++) {
-      const seed = i * 12.9898;
-      const x = ((Math.sin(seed) * 13.5 + 14) % 28) - 14;
-      const z = ((Math.cos(seed * 1.7) * 9 + 10) % 18) - 8;
-      const fall = ((now * 0.00035 * (0.5 + (i % 5) * 0.12) + i * 0.37) % 1);
-      const y = 7.2 - fall * 7.2;
-      const drift = Math.sin(now * 0.0006 + i) * 0.25;
-      const sz = 0.035 + (i % 3) * 0.018;
-      r.box(x + drift, y, z, sz, sz, sz, [0.88, 0.94, 1.0], 0, 0.35);
+  function drawStars(r, now) {
+    for (let i = 0; i < 150; i++) {
+      const r1 = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+      const r2 = ((Math.sin(i * 78.233) * 12543.159) % 1 + 1) % 1;
+      const r3 = ((Math.sin(i * 37.719) * 9876.543) % 1 + 1) % 1;
+      const x = (r1 * 2 - 1) * 7.2;
+      const y = 0.35 + r2 * 5.8;
+      const z = -3.2 - r3 * 10;
+      const tw = 0.5 + 0.5 * Math.sin(now * 0.0012 + i * 2.1);
+      const sz = 0.006 + r3 * 0.013;
+      const col = i % 5 === 0 ? [0.86, 0.74, 1.0] : (i % 5 === 1 ? [0.62, 0.80, 1.0] : [0.95, 0.93, 1.0]);
+      r.box(x, y, z, sz, sz, sz, col, 0, 0.25 + 0.25 * tw);
     }
+    const twinkle = 0.5 + 0.5 * Math.sin(now * 0.0008);
+    r.box(-2.9, 3.5, -7.5, 0.045, 0.045, 0.045, [0.80, 0.60, 1.0], 0, 0.3 + 0.3 * twinkle);
+    r.box(3.2, 2.8, -8.5, 0.038, 0.038, 0.038, [0.58, 0.82, 1.0], 0, 0.3 + 0.3 * (1 - twinkle));
   }
 
   function draw(now) {
@@ -307,47 +314,18 @@ const LobbyScene = (() => {
     const dt = Math.min(0.05, Math.max(0.001, (now - t0) / 1000)); t0 = now;
     renderer.resize();
     if (renderer.ok) {
-      const eye = [0, 2.45, 7.1];
-      renderer.begin(eye, 0, -0.155, 44);
-      // Снежная арена
-      for (let ix = -7; ix <= 7; ix++) {
-        for (let iz = -5; iz <= 5; iz++) {
-          const col = (ix + iz) % 2 ? [0.76, 0.84, 0.92] : [0.68, 0.78, 0.88];
-          renderer.box(ix * 3.2, -0.08, iz * 3.2 - 1.5, 3.2, 0.16, 3.2, col, 0, 0);
-        }
-      }
-      // Ледяной подиум под героем
-      renderer.box(0, 0.035, 0, 3.4, 0.07, 3.4, [0.82, 0.90, 0.99], 0, 0.12);
-      renderer.box(0, 0.085, 0, 2.7, 0.04, 2.7, [0.22, 0.55, 0.78], 0, 0.35);
-      // Задник: ледяные колонны, зимние ели, гирлянда
-      for (const side of [-1, 1]) {
-        renderer.box(side * 5.4, 2.1, -2.8, 0.9, 4.2, 0.9, [0.56, 0.69, 0.82], 0, 0);
-        renderer.box(side * 5.4, 4.3, -2.8, 1.25, 0.22, 1.25, [0.30, 0.72, 0.94], 0, 0.4);
-        for (const tz of [-6.5, -4.8]) {
-          const tx = side * (7.6 + (tz === -6.5 ? 0.7 : 0));
-          renderer.box(tx, 1.25, tz, 2.3, 2.5, 2.3, [0.10, 0.34, 0.24], 0.4, 0);
-          renderer.box(tx, 2.65, tz, 1.6, 1.5, 1.6, [0.14, 0.44, 0.30], 0.2, 0);
-          renderer.box(tx, 3.65, tz, 0.9, 1.0, 0.9, [0.20, 0.54, 0.38], 0, 0);
-          renderer.box(tx, 1.9, tz + 0.8, 0.6, 0.45, 0.7, [0.86, 0.92, 0.98], 0, 0.2);
-          renderer.box(tx, 3.15, tz + 0.55, 0.45, 0.35, 0.5, [0.90, 0.96, 1.0], 0, 0.25);
-        }
-      }
-      for (let i = -4; i <= 4; i++) {
-        const c = i % 2 ? [1.0, 0.50, 0.16] : [0.25, 0.80, 1.0];
-        renderer.box(i * 1.15, 4.45 + Math.sin(i * 1.3) * 0.2, -5.6, 0.18, 0.18, 0.18, c, 0, 0.85);
-      }
-      renderer.box(0, 3.9, -5.9, 11, 0.12, 0.12, [0.35, 0.42, 0.52], 0, 0.15);
-      // Сугробы
-      for (const [sx, sz, sw] of [[-3.6, 0.6, 1.5], [3.8, 0.2, 1.8], [-2.8, -3.0, 1.2], [2.9, -3.4, 1.4]]) {
-        renderer.box(sx, 0.22, sz, sw, 0.44, sw * 0.7, [0.86, 0.92, 0.98], 0.25, 0.08);
-      }
-      // Герой по центру, медленно поворачивается и держит выбранный нож
-      const yaw = 0.55 + Math.sin(now * 0.00035) * 0.28;
-      drawHero3D(renderer, 0, 0.11, 0, yaw, {
+      const eye = [0, 1.95, 3.25];
+      renderer.begin(eye, 0, -0.117, 30.5);
+      drawStars(renderer, now);
+      // Герой по центру, лицом к игроку, медленно поворачивается и держит выбранный нож
+      const yaw = Math.PI + Math.sin(now * 0.00035) * 0.2;
+      const heroOpts = {
         skin: SAVE.equipped, knife: SAVE.equippedKnife, weapon: 'knife', winter: true,
-        scale: 1.08, anim: now * 0.0022
-      });
-      drawSnow(renderer, now);
+        scale: 1.12, anim: now * 0.0022
+      };
+      if (SAVE.equipped === 'ded_moroz') { heroOpts.skin = 'ash'; heroOpts.team = 'ct'; }
+      drawHero3D(renderer, 0, 0.11, 0, yaw, heroOpts);
+      drawStars(renderer, now);
     }
     frames++; fpsT += dt;
     if (fpsT > 0.5) {

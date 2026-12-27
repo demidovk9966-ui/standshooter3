@@ -157,6 +157,7 @@ function updatePlaySub() {
   else if (SAVE.mode === 'tsarev') el.textContent = 'царёвы 5×5 · ' + m.name.toLowerCase() + ' · калибровка';
   else if (SAVE.mode === 'duel') el.textContent = 'дуэль 1×1 · ' + m.name.toLowerCase() + ' · калибровка';
   else el.textContent = 'командный бой · ' + m.name.toLowerCase() + ' · 60 секунд';
+  const qm = $('#s2QuickMap'); if (qm) qm.textContent = m.name.toUpperCase();
 }
 function compRankOf() {
   const ranks = SAVE.ranks || {};
@@ -1479,7 +1480,19 @@ function boot() {
 
   $('#btnDaily').addEventListener('click', claimDaily);
   const avPick = $('#avatarPickBtn'); if (avPick) avPick.addEventListener('click', triggerAvatarPick);
+  const copyIdBtn = $('#profileCopyId'); if (copyIdBtn) copyIdBtn.addEventListener('click', copyOwnAccountId);
   const avFile = $('#avatarFile'); if (avFile) avFile.addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) applyAvatarFile(f); e.target.value = ''; });
+
+  const s2Drawer = $('#s2Drawer');
+  const toggleS2Drawer = force => {
+    if (!s2Drawer) return;
+    s2Drawer.classList.toggle('open', force === undefined ? !s2Drawer.classList.contains('open') : !!force);
+  };
+  const s2ChangeMode = $('#s2ChangeMode'); if (s2ChangeMode) s2ChangeMode.addEventListener('click', () => { Sound.ui(); toggleS2Drawer(); });
+  const s2QuickMap = $('#s2QuickMapBtn'); if (s2QuickMap) s2QuickMap.addEventListener('click', () => { Sound.ui(); toggleS2Drawer(); });
+  const s2DrawerClose = $('#s2DrawerClose'); if (s2DrawerClose) s2DrawerClose.addEventListener('click', () => toggleS2Drawer(false));
+  $$('[data-s2-hub]').forEach(btn => btn.addEventListener('click', () => openHub(btn.dataset.s2Hub)));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && s2Drawer && s2Drawer.classList.contains('open')) toggleS2Drawer(false); });
 
   $$('#modeSwitch button').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
   $$('#sideSwitch button').forEach(btn => btn.addEventListener('click', () => {
