@@ -218,7 +218,8 @@ function renderMaps() {
     bazar: 'linear-gradient(135deg,#7a5030,#2b1b10)',
     depot: 'linear-gradient(135deg,#3e4c5c,#141b24)',
     fortress: 'linear-gradient(135deg,#5d5850,#1e1c19)',
-  sandstone4: 'linear-gradient(135deg,#b08a52,#5a441f)'
+  sandstone4: 'linear-gradient(135deg,#b08a52,#5a441f)',
+  dust: 'linear-gradient(135deg,#c49a5a,#5c4222)'
   };
   Object.values(MAPS).forEach(m => {
     const btn = document.createElement('button');

@@ -1028,8 +1028,8 @@ function gunSvg(skin, prefix) {
    ========================================================= */
 const Net = (() => {
   let ws = null, status = 'offline', id = null, online = 0;
-  const ROOM_IDS = ['core', 'port', 'dunes', 'sakura', 'sandstone', 'mirage', 'bazar', 'depot', 'fortress', 'sandstone4'];
-  let rooms = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 , sandstone4: 0 };
+  const ROOM_IDS = ['core', 'port', 'dunes', 'sakura', 'sandstone', 'mirage', 'bazar', 'depot', 'fortress', 'sandstone4', 'dust'];
+  let rooms = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 , sandstone4: 0 , dust: 0 };
   let players = [], lobbyChat = [];
   let lobbies = [], friendIds = [], friendProfiles = [];
   let reconnectTimer = null, shouldRun = false, attempts = 0;
@@ -1153,7 +1153,7 @@ const Net = (() => {
       selfPres.lobbyMax = r.room.maxPlayers || 6; selfPres.lobbyTarget = r.room.target || 20;
     }
     list.push(selfPres);
-    const counts = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 , sandstone4: 0 };
+    const counts = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 , sandstone4: 0 , dust: 0 };
     const lobMap = new Map();
     for (const [pid, p] of r.peers) {
       if (now - (p.ts || 0) > 12000) { r.peers.delete(pid); continue; }
@@ -1214,7 +1214,7 @@ const Net = (() => {
     friendIds = (SAVE.relayFriends || []).map(String).filter(x => /^\d{8}$/.test(x));
     friendProfiles = (SAVE.relayFriendProfiles || []).filter(x => x && /^\d{8}$/.test(String(x.id || ''))).map(x => Object.assign({}, x));
     rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid]);
-    handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0, sandstone4: 0 }, players: [], lobbies: [],
+    handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0, sandstone4: 0, dust: 0 }, players: [], lobbies: [],
       account: { id: sid, token: 'relay', friends: friendIds.slice(), friendProfiles: friendProfiles.slice() } });
     relayPublishPresence();
     relayStopTimers();
