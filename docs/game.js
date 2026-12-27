@@ -524,7 +524,7 @@ const Game = (() => {
     const name = prefix + (idx + 1);
     const weapons = team === 'ct' ? ['m4a4', 'm4a1', 'mp5', 'awp', 'm16'] : ['ak12', 'galil', 'mp5', 'awp', 'val'];
     return {
-      id, name, team, x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(lookX - x, lookZ - z),
+      id, name, team, x, z, spawnX: x, spawnZ: z, y: 0, yaw: Math.atan2(lookX - x, -(lookZ - z)),
       hp: 100, maxHp: 100, alive: true, deadT: 0, hitFlash: 0,
       fireCd: rnd(0.4, 0.8), react: rnd(0.22, 0.52), strafe: Math.random() < 0.5 ? 1 : -1,
       speed: 3.0 + Math.random() * 1.0, wp: null, wpT: 0, stuckT: 0, lx: x, lz: z,
@@ -1948,6 +1948,7 @@ const Game = (() => {
       if (d2 > 36) return;
       const tw = rayWorld(map, [ex, ey, ez], [dx / dl, dy / dl, dz / dl], dl);
       const los = tw >= dl - 0.45;
+      if (!los && d2 > 7) return;
       const score = d2 + (los ? 0 : 30);
       if (score < bestScore) {
         bestScore = score;
@@ -1970,11 +1971,12 @@ const Game = (() => {
     const l2 = Math.hypot(d2[0], d2[1], d2[2]) || 1;
     d2[0] /= l2; d2[1] /= l2; d2[2] /= l2;
     const tw = rayWorld(map, muzzle, d2, l2);
+    if (tw < l2 - 0.4) return;
     const end = [muzzle[0] + d2[0] * tw, muzzle[1] + d2[1] * tw, muzzle[2] + d2[2] * tw];
     state.tracers.push({ a: muzzle, b: end, t: 0.16, max: 0.16, enemy: b.team === 't', seed: Math.random() * 100 });
     Sound.enemyShot(dist);
     const chance = clamp(0.68 - dist * 0.012, 0.22, 0.56);
-    if (tw >= l2 - 0.4 && Math.random() < chance) {
+    if (Math.random() < chance) {
       const wd = WEAPONS[b.weapon];
       const dmg = Math.max(12, Math.round((wd ? wd.damage : 28) * rnd(0.42, 0.72)));
       if (target.kind === 'player') hurtPlayer(dmg);
@@ -2005,8 +2007,9 @@ const Game = (() => {
       }
 
       const target = pickTarget(b, p, playerAlive);
-      if (target) b.yaw = Math.atan2(target.x - b.x, target.z - b.z);
-      const sees = !!(target && target.los && target.dist < 30);
+      const sees = !!(target && target.los && target.dist < 34);
+      const aimYaw = (sees && target) ? Math.atan2(target.x - b.x, -(target.z - b.z)) : null;
+      if (aimYaw != null) b.aimYaw = aimYaw;
       if (b.crouchT <= 0) {
         b.crouch = (sees && target && target.dist > 7 && Math.random() < 0.5) || Math.random() < 0.18;
         b.crouchT = rnd(0.8, 2.0);
@@ -2105,8 +2108,11 @@ const Game = (() => {
           const sp = b.speed * (fight ? 1 : 0.45) * (sees ? 0.95 : 1) * (b.crouch ? 0.68 : 1) * (b.onGround ? 1 : 1.08);
           b.x += (mdx / ml) * sp * dt; b.z += (mdz / ml) * sp * dt;
           resolveMove(map.boxes, b, 0.42);
+          b.moveYaw = Math.atan2(mdx, -mdz);
+          if (!sees || aimYaw == null) b.yaw = lerpAngle(b.yaw || 0, b.moveYaw, Math.min(1, dt * 11));
         }
       }
+      if (sees && aimYaw != null) b.yaw = lerpAngle(b.yaw || 0, aimYaw, Math.min(1, dt * 14));
       b.x = clamp(b.x, -map.size + 1.5, map.size - 1.5);
       b.z = clamp(b.z, -map.size + 1.5, map.size - 1.5);
 
