@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
-"""Сборка подмножества моделей с вливанием в существующий models-data.js (без пересборки всех 36)."""
+﻿# -*- coding: utf-8 -*-
+"""РЎР±РѕСЂРєР° РїРѕРґРјРЅРѕР¶РµСЃС‚РІР° РјРѕРґРµР»РµР№ СЃ РІР»РёРІР°РЅРёРµРј РІ СЃСѓС‰РµСЃС‚РІСѓСЋС‰РёР№ models-data.js (Р±РµР· РїРµСЂРµСЃР±РѕСЂРєРё РІСЃРµС… 36)."""
 import bpy, os, sys, json, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +15,8 @@ BUILDERS = {
     'knife_butterfly': K2.build_knife_butterfly,
     'knife_karambit': K2.build_knife_karambit,
     'knife_m9': K2.build_knife_m9,
+    'knife_lollipop': K2.build_knife_lollipop,
+    'knife_tree': K2.build_knife_tree,
     'beretta': K2.build_beretta,
     'hand_single': K2.build_hand_single,
     'rifle': G2.build_rifle, 'ak12': G2.build_ak12, 'awp': G2.build_awp, 'm110': G2.build_m110,
@@ -22,7 +24,7 @@ BUILDERS = {
     'galil': G2.build_galil, 'pistol': G2.build_pistol,
 }
 
-# после "--" имена моделей; по умолчанию — все
+# РїРѕСЃР»Рµ "--" РёРјРµРЅР° РјРѕРґРµР»РµР№; РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ вЂ” РІСЃРµ
 argv = sys.argv
 names = argv[argv.index('--') + 1:] if '--' in argv else list(BUILDERS.keys())
 names = [n for n in names if n in BUILDERS]
@@ -46,7 +48,7 @@ for name in names:
     G.export_model(name, out_json, blender_dir, glb_dir, root=root)
     print('=== DONE', name, round(time.time() - t0, 2), 's ===')
 
-payload = '/* Сгенерировано в Blender 4.5.9 LTS: scripts/blender/build_models.py */\n' + \
+payload = '/* РЎРіРµРЅРµСЂРёСЂРѕРІР°РЅРѕ РІ Blender 4.5.9 LTS: scripts/blender/build_models.py */\n' + \
           'window.SS3_MODELS = ' + json.dumps(out_json, ensure_ascii=False, separators=(',', ':')) + ';\n'
 with open(js_path, 'w', encoding='utf-8', newline='\n') as f:
     f.write(payload)
@@ -54,3 +56,4 @@ print('WROTE', js_path, len(payload), 'bytes; models:', len(out_json))
 for n in names:
     d = out_json[n]
     print('  ', n, 'parts', len(d['parts']), 'verts', sum(p['n'] for p in d['parts']), 'tris', sum(p['count'] for p in d['parts']) // 3)
+

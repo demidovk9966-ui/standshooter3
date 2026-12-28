@@ -4,7 +4,7 @@
    СТАНДШУТЕР 3 — лобби и огромные вкладки (инвентарь, клан, друзья, настройки)
    ========================================================= */
 
-const HUB_TITLES = { shop: 'МАГАЗИН', inventory: 'ИНВЕНТАРЬ', clan: 'НАСТРОЙКА КЛАНА', friends: 'ДРУЗЬЯ', settings: 'НАСТРОЙКА ИГРЫ', battlepass: 'BATTLE PASS', market: 'РЫНОК' };
+const HUB_TITLES = { shop: 'МАГАЗИН', inventory: 'ИНВЕНТАРЬ', clan: 'НАСТРОЙКА КЛАНА', friends: 'ДРУЗЬЯ', settings: 'НАСТРОЙКА ИГРЫ', battlepass: 'BATTLE PASS', market: 'РЫНОК', events: 'СОБЫТИЯ' };
 const QUALITY_LABELS = { low: 'Низкое', medium: 'Среднее', high: 'Высокое' };
 
 let HUB_TAB = null;
@@ -94,6 +94,7 @@ function renderProfile() {
   $('#xpBar').style.width = clamp(s.xp / need * 100, 0, 100) + '%';
   $('#coins').textContent = s.silver;
   const goldEl = $('#gold'); if (goldEl) goldEl.textContent = s.gold;
+  const sb = $('#snowballs'); if (sb) sb.textContent = s.snowballs || 0;
   $('#statKills').textContent = s.kills;
   const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
   $('#statAcc').textContent = acc + '%';
@@ -147,7 +148,7 @@ function claimDaily() {
   toast('Награда получена: +' + coins + ' монет', 2600, 'ok');
 }
 
-const MODE_NAMES = { online: 'онлайн FFA', tdm: 'командный бой', bomb: 'закладка бомбы', allies: 'союзники 2×2', tsarev: 'царёвы 5×5', duel: 'дуэль 1×1' };
+const MODE_NAMES = { online: 'онлайн FFA', tdm: 'командный бой', bomb: 'закладка бомбы', allies: 'союзники 2×2', tsarev: 'царёвы 5×5', duel: 'дуэль 1×1', escape: 'побег от Снегурочки' };
 function updatePlaySub() {
   const el = $('#playSub'); if (!el) return;
   const m = MAPS[SAVE.map] || MAPS.core;
@@ -156,6 +157,7 @@ function updatePlaySub() {
   else if (SAVE.mode === 'allies') el.textContent = 'союзники 2×2 · ' + m.name.toLowerCase() + ' · калибровка';
   else if (SAVE.mode === 'tsarev') el.textContent = 'царёвы 5×5 · ' + m.name.toLowerCase() + ' · калибровка';
   else if (SAVE.mode === 'duel') el.textContent = 'дуэль 1×1 · ' + m.name.toLowerCase() + ' · калибровка';
+  else if (SAVE.mode === 'escape') el.textContent = 'побег от Снегурочки · ' + m.name.toLowerCase() + ' · лабиринт 200×200';
   else el.textContent = 'командный бой · ' + m.name.toLowerCase() + ' · 60 секунд';
   const qm = $('#s2QuickMap'); if (qm) qm.textContent = m.name.toUpperCase();
 }
@@ -485,6 +487,7 @@ function renderHub() {
   const hs = $('#hubSilver'), hg = $('#hubGold');
   if (hs) hs.textContent = String(SAVE.silver || 0);
   if (hg) hg.textContent = String(SAVE.gold || 0);
+  const hsn = $('#hubSnow'); if (hsn) hsn.textContent = String(SAVE.snowballs || 0);
   const badge = $('#hubFriendsBadge'); if (badge) badge.textContent = Net.status === 'online' ? String(Net.online) : '0';
   const body = $('#hubBody');
   body.scrollTop = 0;
@@ -494,6 +497,7 @@ function renderHub() {
   else if (HUB_TAB === 'settings') { body.innerHTML = renderSettingsHub(); refreshNetStatusBox(); }
   else if (HUB_TAB === 'battlepass') body.innerHTML = bpRenderBattlePassHtml();
   else if (HUB_TAB === 'market') body.innerHTML = bpRenderMarketHtml();
+  else if (HUB_TAB === 'events') body.innerHTML = renderEventsHub();
   else body.innerHTML = renderShopHub();
 }
 
@@ -534,7 +538,7 @@ function invKnifeCardsHtml() {
   }).join('');
 }
 
-function renderInventoryHub() { return bpRenderInventoryHtml(); }
+function renderInventoryHub() { return bpRenderInventoryHtml() + '<div class="bp-page" style="margin-top:14px"><section class="card"><div class="card-head"><h3>ОРУЖИЕ И НОЖИ · ПРИМЕНИТЬ СКИНЫ</h3><span>все купленные стволы и клинки</span></div><div class="shop-grid">' + invWeaponCardsHtml() + invKnifeCardsHtml() + '</div></section></div>'; }
 const MAX_RESERVE_HINT = 180;
 
 function equipSkin(id) {
@@ -1138,7 +1142,7 @@ function shopEquipKnife(id) {
 function shopBuyGoldPack(id) {
   const packs = { g100: 100, g300: 300, g700: 700 };
   const n = packs[id]; if (!n) return;
-  SAVE.gold += n; saveNow(); renderProfile(); renderHub();
+  SAVE.gold += n; if (typeof awardAuthorGift === 'function') awardAuthorGift(n); saveNow(); renderProfile(); renderHub();
   toast('Демо-пополнение: +' + n + ' ★ голды', 2800, 'ok');
 }
 function shopTabsHtml() {
@@ -1295,12 +1299,37 @@ function shopExchange(id) {
 /* =========================================================
    ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ВКЛАДОК
    ========================================================= */
+const PROMO_CODES = { 'SNOW2026': { snow: 75, silver: 500, text: '+75 снежков и +500 серебра' }, 'LOLLIPOP': { snow: 50, knives: ['lollipop_red', 'xmas_tree'], text: '+50 снежков, леденец и ёлочка' }, 'SANTA2026': { snow: 100, gold: 15, text: '+100 снежков и +15 голды' }, 'STANDOFF': { snow: 30, silver: 300, text: '+30 снежков и +300 серебра' } };
+function awardAuthorGift(goldAmount) {
+  const code = String(SAVE.authorCode || '').trim().toUpperCase(); if (!code || !goldAmount) return;
+  SAVE.authorGifts = SAVE.authorGifts || {};
+  SAVE.authorGifts[code] = (SAVE.authorGifts[code] || 0) + Math.round(goldAmount * 0.5);
+  toast('Код автора ' + code + ': автору подарок ' + Math.round(goldAmount * 0.5) + ' голды (50%)', 2600, 'ok');
+}
+function renderEventsHub() {
+  const code = SAVE.authorCode || ''; const gifts = (SAVE.authorGifts || {})[code] || 0;
+  const rows = Object.keys(PROMO_CODES).map(k => '<div class="ev-promo-row"><b>' + k + '</b><span>' + PROMO_CODES[k].text + '</span><button type="button" class="mini-btn go" data-ev-promo="' + k + '"' + ((SAVE.promosUsed || []).includes(k) ? ' disabled' : '') + '>' + ((SAVE.promosUsed || []).includes(k) ? 'Получено' : 'Ввести') + '</button></div>').join('');
+  return '<div class="hub-page events-page"><div class="events-layout"><aside class="events-side"><button type="button" class="active">Код автора</button><button type="button">Промокоды</button><button type="button">Новости</button></aside><div class="events-main"><section class="card"><h3>КОД АВТОРА</h3><p>Введите код ютубера или автора. При покупке голды вам придёт вся сумма, а автору — подарок 50%.</p><div class="ev-form"><input class="text-field" id="evAuthorInput" maxlength="24" placeholder="Например: SNOWTV" value="' + escAttr(code) + '"><button type="button" class="primary" data-ev-save-author="1">Сохранить код</button></div><div class="ev-status">' + (code ? 'Ваш код автора: <b>' + esc(code) + '</b> · подарено автору: <b>' + gifts + ' голды</b>' : 'Код автора пока не выбран') + '</div></section><section class="card"><h3>ПРОМОКОДЫ И СНЕЖКИ</h3><p>Введите промокод и получите снежки, серебро, голду или новые ножи. У вас: <b>❄ ' + (SAVE.snowballs || 0) + ' снежков</b>.</p><div class="ev-promos">' + rows + '</div><div class="ev-form"><input class="text-field" id="evPromoInput" maxlength="24" placeholder="Введите промокод"><button type="button" class="primary" data-ev-promo="input">Активировать</button></div></section><section class="card"><h3>НОВОСТИ</h3><ul class="ev-news"><li><b>2.17.0:</b> режим «Побег от Снегурочки», лабиринт 200×200, снежки и промокоды.</li><li><b>Новый год:</b> леденцы и ёлочка в магазине ножей, снежная атмосфера.</li><li><b>Оптимизация:</b> авто-масштаб разрешения для слабых ПК и телефонов.</li></ul></section></div></div></div>';
+}
+function redeemPromoCode(raw) {
+  const code = String(raw || '').trim().toUpperCase(); const p = PROMO_CODES[code];
+  if (!p) { toast('Промокод не найден', 2200, 'bad'); return; }
+  SAVE.promosUsed = SAVE.promosUsed || [];
+  if (SAVE.promosUsed.includes(code)) { toast('Этот промокод уже использован', 2200, 'bad'); return; }
+  SAVE.promosUsed.push(code);
+  SAVE.snowballs = (SAVE.snowballs || 0) + (p.snow || 0);
+  if (p.silver) SAVE.silver += p.silver; if (p.gold) SAVE.gold += p.gold;
+  if (p.knives) { SAVE.ownedKnives = SAVE.ownedKnives || ['kitchen_steel']; for (const k of p.knives) if (!SAVE.ownedKnives.includes(k)) SAVE.ownedKnives.push(k); }
+  saveNow(); renderProfile(); renderHub(); toast('Промокод ' + code + ': ' + p.text, 3000, 'ok');
+}
 function bindHubEvents() {
   const body = $('#hubBody');
 
   body.addEventListener('click', e => {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.evSaveAuthor) { const inp = $('#evAuthorInput'); SAVE.authorCode = String(inp ? inp.value : '').trim().toUpperCase().slice(0, 24); saveNow(); renderHub(); toast('Код автора сохранён: ' + (SAVE.authorCode || '—'), 2400, 'ok'); return; }
+    if (t.dataset.evPromo) { const code = t.dataset.evPromo === 'input' ? (($('#evPromoInput') || {}).value || '') : t.dataset.evPromo; redeemPromoCode(code); return; }
     if (t.dataset.skin) { INV_SELECTED = t.dataset.skin; Sound.ui(); renderHub(); return; }
     if (t.dataset.hubGo) { switchHub(t.dataset.hubGo); return; }
     if (t.dataset.emblem) {
@@ -1512,6 +1541,49 @@ function boot() {
   });
 
   window.addEventListener('resize', () => { LobbyScene.renderer.resize(); if (Game.renderer) Game.renderer.resize(); });
+  initBootAndAuth();
+}
+async function hashAuthPass(pass, salt) {
+  const data = new TextEncoder().encode(salt + ':' + pass);
+  if (window.crypto && crypto.subtle) { try { const buf = await crypto.subtle.digest('SHA-256', data); return Array.from(new Uint8Array(buf)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) {} }
+  let h = 2166136261; for (let i = 0; i < data.length; i++) { h ^= data[i]; h = Math.imul(h, 16777619); } return 'f' + (h >>> 0).toString(16);
+}
+function initBootAndAuth() {
+  const q = new URLSearchParams(location.search);
+  const fast = q.has('fast') || q.has('skipauth');
+  const bl = $('#bootLoading'); const bar = $('#bootProgress'), pct = $('#bootPct'), step = $('#bootStep');
+  const steps = ['Загрузка ресурсов…','Проверка целостности…','Подготовка лобби…','Почти готово…'];
+  if (!bl) { showAuthIfNeeded(fast); return; }
+  if (fast) { bl.classList.add('hidden'); showAuthIfNeeded(true); return; }
+  const dur = 24000, t0 = performance.now();
+  function tick(now) { const k = Math.min(1, (now - t0) / dur); const p = Math.floor(k * 100); if (bar) bar.style.width = p + '%'; if (pct) pct.textContent = p + '%'; if (step) step.textContent = steps[Math.min(3, Math.floor(k * 4))]; if (k < 1) requestAnimationFrame(tick); else { bl.classList.add('hidden'); showAuthIfNeeded(false); } }
+  requestAnimationFrame(tick);
+}
+function showAuthIfNeeded(forceSkip) {
+  const scr = $('#authScreen'); if (!scr) return;
+  const acc = SAVE.account || (SAVE.account = {});
+  if (forceSkip || acc.authed) { acc.authed = true; scr.classList.add('hidden'); return; }
+  let mode = acc.login && acc.passHash ? 'login' : 'register';
+  const title = $('#authTitle'), sub = $('#authSub'), loginI = $('#authLogin'), passI = $('#authPass'), err = $('#authError'), subBtn = $('#authSubmit'), swBtn = $('#authSwitch');
+  function apply() { title.textContent = mode === 'login' ? 'ВХОД В АККАУНТ' : 'СОЗДАТЬ АККАУНТ'; sub.textContent = mode === 'login' ? 'Введите пароль от аккаунта ' + acc.login : 'Никнейм и пароль сохранятся навсегда'; subBtn.textContent = mode === 'login' ? 'Войти' : 'Создать аккаунт'; swBtn.textContent = mode === 'login' ? 'Создать новый аккаунт' : 'У меня уже есть аккаунт'; if (mode === 'login' && loginI) { loginI.value = acc.login; loginI.disabled = true; } else if (loginI) { loginI.disabled = false; } if (err) err.textContent = ''; }
+  apply();
+  if (swBtn) swBtn.onclick = () => { mode = mode === 'login' ? 'register' : 'login'; apply(); };
+  if (subBtn) subBtn.onclick = async () => {
+    const login = String((mode === 'login' ? acc.login : (loginI && loginI.value) || '')).trim().slice(0, 16);
+    const pass = String((passI && passI.value) || '');
+    if (!login || login.length < 2) { if (err) err.textContent = 'Введите никнейм (от 2 символов)'; return; }
+    if (pass.length < 4) { if (err) err.textContent = 'Пароль должен быть от 4 символов'; return; }
+    if (mode === 'register') {
+      acc.login = login; acc.salt = Math.random().toString(36).slice(2) + Date.now().toString(36); acc.passHash = await hashAuthPass(pass, acc.salt); acc.authed = true; SAVE.name = login;
+      const ni = $('#playerName'); if (ni) ni.value = login;
+      saveNow(); Net.refreshHello(); renderProfile(); scr.classList.add('hidden'); toast('Аккаунт создан: ' + login, 2400, 'ok');
+    } else {
+      const h = await hashAuthPass(pass, acc.salt || '');
+      if (h !== acc.passHash) { if (err) err.textContent = 'Неверный пароль'; return; }
+      acc.authed = true; saveNow(); scr.classList.remove('hidden'); scr.classList.add('hidden'); toast('С возвращением, ' + acc.login, 2200, 'ok');
+    }
+  };
+  scr.classList.remove('hidden');
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

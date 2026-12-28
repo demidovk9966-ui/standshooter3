@@ -90,9 +90,16 @@
       fog: [0.17, 0.135, 0.09], sky: [0.15, 0.12, 0.08], accent: '#ffb14d', size: 100, maxPlayers: 16,
       sites: [{ id: 'A', x: 24, z: -21 }, { id: 'B', x: -23, z: -21 }]
     }
-  };
+,
+    maze: {
+      id: 'maze', name: 'ЛАБИРИНТ СНЕГУРОЧКИ', sub: 'побег · 200×200 м', tag: 'Новый режим · лабиринт 200×200 · побег от Снегурочки',
+      desc: 'Огромный снежный лабиринт 200×200 метров: найдите выход из ледяных коридоров, пока Снегурочка преследует вас по пятам. Доберитесь до зелёного портала в дальнем углу.',
+      fog: [0.07, 0.05, 0.20], sky: [0.03, 0.02, 0.10], accent: '#7be08f', size: 200, maxPlayers: 1,
+      start: { x: -92, z: 92 }, exit: { x: 92, z: -92 }
+    }  };
 
   const SPAWNS = {
+    maze: [[-92, 92]],
     core: [[0, 19], [0, -19], [11, 19], [-11, 19], [11, -19], [-11, -19], [19, 15], [-19, 15], [19, -15], [-19, -15], [26, 0], [-26, 0], [0, 26], [0, -26], [23, 23], [-23, -23]],
     port: [[0, 21], [0, -21], [-17, 20], [17, 20], [-17, -20], [17, -20], [22, 8], [-22, 8], [22, -8], [-22, -8], [29, 0], [-29, 0], [0, 30], [0, -30], [26, 25], [-26, -25]],
     dunes: [[0, 23.5], [0, -23.5], [13.8, 19], [-13.8, 19], [-13.8, -19], [13.8, -19], [22.3, 7.3], [-22.3, 7.3], [-22.3, -7.3], [22.3, -7.3], [32, 0], [-32, 0], [0, 32], [0, -32], [27, 27], [-27, -27]],
@@ -345,6 +352,43 @@
       const a = i * 2.39996, rad = ((i * 7 + 3) % 10) / 10;
       dec(Math.cos(a) * (S * 0.8 * rad), 0.014, Math.sin(a) * (S * 0.8 * rad), 2.4 + (i % 3) * 1.2, 0.028, 1.8 + (i % 2), i % 2 ? [0.68, 0.56, 0.36] : [0.82, 0.69, 0.46], a);
     }
+  }
+
+  function buildMaze(add, dec, boxes) {
+    const N = 25, cell = 8, S = N * cell / 2;
+    const grid = Array.from({ length: N }, () => Array(N).fill(true));
+    let seed = 20261228;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const stack = [[0, N - 1]]; grid[N - 1][0] = false;
+    while (stack.length) {
+      const [cx, cy] = stack[stack.length - 1];
+      const dirs = [[2, 0], [-2, 0], [0, 2], [0, -2]];
+      for (let i = dirs.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = dirs[i]; dirs[i] = dirs[j]; dirs[j] = t; }
+      let moved = false;
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N || !grid[ny][nx]) continue;
+        grid[ny][nx] = false; grid[cy + dy / 2][cx + dx / 2] = false;
+        stack.push([nx, ny]); moved = true; break;
+      }
+      if (!moved) stack.pop();
+    }
+    // Разрезаем несколько стен, чтобы были петли и проходы
+    for (let i = 0; i < 30; i++) { const x = 1 + Math.floor(rnd() * (N - 2)); const y = 1 + Math.floor(rnd() * (N - 2)); grid[y][x] = false; }
+    const ice = [0.38, 0.50, 0.72], iceHi = [0.58, 0.73, 0.92], snow = [0.86, 0.93, 1.0];
+    for (let y = 0; y < N; y++) {
+      let x = 0;
+      while (x < N) {
+        if (!grid[y][x]) { x++; continue; }
+        let x2 = x; while (x2 + 1 < N && grid[y][x2 + 1]) x2++;
+        add((x + x2) / 2 * cell - S + cell / 2, y * cell - S + cell / 2, (x2 - x + 1) * cell, 1.0, 4.2, y % 2 ? ice : iceHi, 'wall');
+        x = x2 + 1;
+      }
+    }
+    for (let i = 0; i < 28; i++) { const a = i * 2.39996, r = ((i * 7) % 10) / 10 * (S - 12); const px = Math.cos(a) * r, pz = Math.sin(a) * r; dec(px, 0.06, pz, 2.6, 0.12, 2.6, snow, a); }
+    dec(-92, 0.10, 92, 5, 0.2, 5, [0.98, 0.70, 0.25], 0);
+    dec(92, 0.10, -92, 6, 0.24, 6, [0.35, 0.95, 0.55], 0);
+    dec(92, 1.6, -92, 0.4, 3.2, 0.4, [0.35, 0.95, 0.55], 0);
   }
 
   function buildMap(id) {
@@ -600,6 +644,8 @@
         const px = Math.cos(a2) * (s * 0.82 * rad), pz = Math.sin(a2) * (s * 0.82 * rad);
         dec(px, 0.014, pz, 2.4 + (i % 3) * 1.3, 0.028, 1.8 + (i % 2) * 1.2, i % 2 ? sand : sandHi, a2);
       }
+    } else if (id === 'maze') {
+      buildMaze(add, dec, boxes);
     } else if (id === 'sandstone4') {
       buildSandstone4(add, dec, boxes);
     } else if (id === 'dust') {

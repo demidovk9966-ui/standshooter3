@@ -12,6 +12,28 @@
 </head>
 <body>
 <div id="app">
+  <div id="bootLoading" class="boot-loading">
+    <div class="boot-inner">
+      <div class="boot-kicker">ДОБРО ПОЖАЛОВАТЬ В</div>
+      <h1 class="boot-title">СТАНДШУТЕР</h1>
+      <div class="boot-art" aria-hidden="true">
+        <svg viewBox="0 0 520 210"><defs><linearGradient id="bg1" x1="0" x2="1"><stop offset="0" stop-color="#ff2b45"/><stop offset="1" stop-color="#fff2f4"/></linearGradient><linearGradient id="bg2" x1="0" x2="1"><stop offset="0" stop-color="#2a7bff"/><stop offset="1" stop-color="#eaf5ff"/></linearGradient></defs><circle cx="260" cy="105" r="86" fill="rgba(150,130,255,.12)"/><g stroke-linecap="round"><path d="M150 55 L185 150 L210 100 L240 170" fill="none" stroke="#5b6b86" stroke-width="16"/><circle cx="150" cy="48" r="15" fill="#2b3446"/><rect x="132" y="66" width="36" height="52" rx="10" fill="#2c4a2a"/><path d="M168 86 L238 124" stroke="#263247" stroke-width="14"/><path d="M370 55 L335 150 L310 100 L280 170" fill="none" stroke="#5b6b86" stroke-width="16"/><circle cx="370" cy="48" r="15" fill="#2b3446"/><rect x="352" y="66" width="36" height="52" rx="10" fill="#3b2a6a"/><path d="M352 86 L282 124" stroke="#263247" stroke-width="14"/><line x1="200" y1="168" x2="320" y2="56" stroke="url(#bg1)" stroke-width="11"/><circle cx="204" cy="164" r="17" fill="none" stroke="url(#bg1)" stroke-width="9"/><line x1="320" y1="168" x2="200" y2="56" stroke="url(#bg2)" stroke-width="11"/><circle cx="316" cy="164" r="17" fill="none" stroke="url(#bg2)" stroke-width="9"/></g></svg>
+      </div>
+      <div class="boot-bar"><i id="bootProgress"></i></div>
+      <div class="boot-row"><span id="bootStep">Загрузка игры…</span><b id="bootPct">0%</b></div>
+    </div>
+  </div>
+  <div id="authScreen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-logo">S3</div>
+      <h2 id="authTitle">АККАУНТ СТАНДШУТЕР</h2>
+      <p id="authSub">Создайте аккаунт: никнейм и пароль сохранятся навсегда</p>
+      <label>Никнейм<input id="authLogin" class="text-field" maxlength="16" autocomplete="username" placeholder="Ваш никнейм"></label>
+      <label>Пароль<input id="authPass" class="text-field" type="password" maxlength="32" autocomplete="current-password" placeholder="Пароль (от 4 символов)"></label>
+      <div class="auth-error" id="authError"></div>
+      <div class="auth-btns"><button type="button" class="primary" id="authSubmit">Создать аккаунт</button><button type="button" class="secondary" id="authSwitch">У меня уже есть аккаунт</button></div>
+    </div>
+  </div>
 
   <!-- ================= ЛОББИ ================= -->
   <div id="lobby" class="lobby s2-lobby">
@@ -42,7 +64,7 @@
       </nav>
       <div class="s2-rail-foot">
         <div class="brand-mark s2-rail-logo">S3</div>
-        <div class="version">v2.16.0</div>
+        <div class="version">v2.17.0</div>
       </div>
     </aside>
 
@@ -119,6 +141,7 @@
     <div class="s2-topright">
       <div class="s2-cur s2-cur-silver" title="Серебро"><i>◆</i><b id="coins">0</b></div>
       <div class="s2-cur s2-cur-gold" title="Голда"><i>★</i><b id="gold">0</b></div>
+      <div class="s2-cur s2-cur-snow" title="Снежки"><i>❄</i><b id="snowballs">0</b></div>
       <button class="net-pill" id="netPill" title="Открыть вкладку друзей"><i></i><span id="netPillText">подключение…</span></button>
       <div class="stage-fps" id="sceneFps">—</div>
     </div>
@@ -132,7 +155,7 @@
           <span class="s2-promo-snow">❄</span>
         </button>
         <div class="s2-promo-row">
-          <button class="s2-promo s2-promo-mini s2-promo-event" data-s2-hub="shop" type="button">
+          <button class="s2-promo s2-promo-mini s2-promo-event" data-s2-hub="events" type="button">
             <span class="s2-promo-ico">▣</span>
             <b>СОБЫТИЯ</b>
             <i>Кейсы и скины</i>
@@ -183,6 +206,7 @@
             <button id="modeAllies" data-mode="allies"><i></i><b>СОЮЗНИКИ 2×2</b><span>калибровка · с другом против ботов</span></button>
             <button id="modeTsarev" data-mode="tsarev"><i></i><b>ЦАРЁВЫ 5×5</b><span>Сэндстоун · калибровка</span></button>
             <button id="modeDuel" data-mode="duel"><i></i><b>ДУЭЛЬ 1×1</b><span>калибровка · с другом или ботом</span></button>
+            <button id="modeEscape" data-mode="escape"><i></i><b>ПОБЕГ ОТ СНЕГУРОЧКИ</b><span>лабиринт 200×200 · убегите от Снегурочки</span></button>
           </div>
           <p class="stage-desc" id="stageDesc">Онлайн-перестрелки до 20 убийств, честные пули, плавное движение и полностью переработанное лобби.</p>
         </div>
@@ -379,12 +403,21 @@
       </div>
     </div>
 
-    <div class="loading hidden" id="loading">
-      <div class="loading-inner">
-        <div class="loading-logo">S3</div>
-        <div class="loading-title">ЗАГРУЗКА АРЕНЫ</div>
-        <div class="loading-bar"><i></i></div>
-        <div class="loading-sub" id="loadingSub">подготовка карты…</div>
+    <div class="loading loading-map hidden" id="loading">
+      <div class="map-load">
+        <div class="map-load-stage"><canvas id="loadPreview" width="640" height="640"></canvas></div>
+        <div class="map-load-info">
+          <div class="map-load-kicker">ЗАПУСК КАРТЫ</div>
+          <h2 id="loadMapName">КАРТА</h2>
+          <p id="loadMapDesc"></p>
+          <div class="map-load-tag" id="loadMapRounds"></div>
+          <div class="map-load-tag dim" id="loadMapSize"></div>
+          <div class="map-load-bottom">
+            <div class="loading-sub" id="loadingSub">подготовка карты…</div>
+            <div class="map-load-bar"><i id="loadMapBar"></i></div>
+            <div class="map-load-pct" id="loadMapPct">0%</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -398,6 +431,7 @@
         <button type="button" data-hub-jump="shop" title="Магазин">▣</button>
         <button type="button" data-hub-jump="inventory" title="Инвентарь">▤</button>
         <button type="button" data-hub-jump="battlepass" title="Battle Pass">★</button>
+        <button type="button" data-hub-jump="events" title="События">✦</button>
         <button type="button" data-hub-jump="market" title="Рынок">◈</button>
         <button type="button" data-hub-jump="clan" title="Клан">⬢</button>
         <button type="button" data-hub-jump="friends" title="Друзья">◎</button>
@@ -415,6 +449,7 @@
           <button data-hub="shop">МАГАЗИН</button>
           <button data-hub="inventory">ИНВЕНТАРЬ</button>
           <button data-hub="battlepass">ПРОПУСК</button>
+          <button data-hub="events">СОБЫТИЯ</button>
           <button data-hub="market">РЫНОК</button>
           <button data-hub="clan">КЛАН</button>
           <button data-hub="friends">ДРУЗЬЯ <i id="hubFriendsBadge">0</i></button>
@@ -423,6 +458,7 @@
         <div class="hub-wallet">
           <span class="hw-silver"><i>◆</i><b id="hubSilver">0</b></span>
           <span class="hw-gold"><i>★</i><b id="hubGold">0</b></span>
+          <span class="hw-snow"><i>❄</i><b id="hubSnow">0</b></span>
         </div>
         <button class="hub-close" id="hubClose" aria-label="Закрыть">✕</button>
       </header>

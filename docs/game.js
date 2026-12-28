@@ -30,7 +30,9 @@ function rainbowPalette(seed) {
   const t = performance.now() * 0.00045;
   const off = (String(seed || '').length * 17 % 100) / 100;
   const h = t + off;
-  return [hslToRgb(h, 0.95, 0.55), hslToRgb(h + 0.22, 0.95, 0.68), hslToRgb(h + 0.48, 0.9, 0.80), hslToRgb(h + 0.74, 0.75, 0.16)];
+  const out = [hslToRgb(h, 0.95, 0.55), hslToRgb(h + 0.22, 0.95, 0.68), hslToRgb(h + 0.48, 0.9, 0.80), hslToRgb(h + 0.74, 0.75, 0.16)];
+  out.rainbow = true;
+  return out;
 }
 const WEAPON_FACTORY = {
   rifle: { c1: '#14161a', c2: '#7a1f24', c3: '#d9a0a0', c4: '#08090b' },
@@ -75,6 +77,8 @@ function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
   if (!data || !r || !r.ok) return null;
   const s = scale || 1;
   const pal = opts.palette || null;
+  const rb = !!(pal && pal.rainbow);
+  if (rb && r.setRainbow) r.setRainbow(true);
   if (pal) r.setPalette(pal[0], pal[1], pal[2], pal[3]);
   const baseRoot = M4.modelEuler(M4.create(), x, y, z, s, s, s, rx || 0, ry || 0, rz || 0);
   const root = M4.create();
@@ -127,6 +131,7 @@ function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
       }
     }
   }
+  if (rb && r.setRainbow) r.setRainbow(false);
   return drew ? root : null;
 }
 function knifeModelKey(k) {
@@ -134,6 +139,8 @@ function knifeModelKey(k) {
   if (k.type === 'butterfly') return 'knife_butterfly';
   if (k.type === 'karambit') return 'knife_karambit';
   if (k.type === 'm9') return 'knife_m9';
+  if (k.type === 'lollipop') return 'knife_lollipop';
+  if (k.type === 'tree') return 'knife_tree';
   return 'knife_kitchen';
 }
 function gloveDrawParams(id) {
@@ -293,7 +300,9 @@ const LobbyScene = (() => {
   let running = false, t0 = performance.now(), fpsT = 0, frames = 0;
 
   function drawStars(r, now) {
-    for (let i = 0; i < 150; i++) {
+    const q = (SAVE.settings && SAVE.settings.quality) || 'medium';
+    const n = q === 'low' ? 35 : ((r.perfScale || 1) < 0.8 ? 55 : 95);
+    for (let i = 0; i < n; i++) {
       const r1 = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
       const r2 = ((Math.sin(i * 78.233) * 12543.159) % 1 + 1) % 1;
       const r3 = ((Math.sin(i * 37.719) * 9876.543) % 1 + 1) % 1;
@@ -317,7 +326,6 @@ const LobbyScene = (() => {
     if (renderer.ok) {
       const eye = [0, 1.95, 3.25];
       renderer.begin(eye, 0, -0.117, 30.5);
-      drawStars(renderer, now);
       // Герой по центру, лицом к игроку, медленно поворачивается и держит выбранный нож
       const yaw = Math.PI + Math.sin(now * 0.00035) * 0.2;
       const heroOpts = {
@@ -329,9 +337,12 @@ const LobbyScene = (() => {
       drawStars(renderer, now);
     }
     frames++; fpsT += dt;
-    if (fpsT > 0.5) {
+    if (fpsT > 0.6) {
+      const fps = frames / fpsT;
       const el = $('#sceneFps');
-      if (el) el.textContent = Math.round(frames / fpsT) + ' FPS';
+      if (el) el.textContent = Math.round(fps) + ' FPS';
+      if (fps < 34 && renderer.perfScale > 0.55) { renderer.perfScale = Math.max(0.55, renderer.perfScale - 0.12); document.body.classList.add('low-perf'); }
+      else if (fps > 54 && renderer.perfScale < 1) { renderer.perfScale = Math.min(1, renderer.perfScale + 0.05); if (renderer.perfScale >= 0.95) document.body.classList.remove('low-perf'); }
       frames = 0; fpsT = 0;
     }
     requestAnimationFrame(draw);
@@ -664,14 +675,57 @@ const Game = (() => {
     return { x: dx / l, z: dz / l };
   }
 
+  /* ---------- экран загрузки карты ---------- */
+  function drawMapPreview(mapId) {
+    const cv = $('#loadPreview'); if (!cv) return;
+    const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height;
+    const meta = MAPS[mapId] || MAPS.core; const api = (typeof Shared !== 'undefined') ? Shared : window.SS3Shared;
+    let map = null; try { map = api.buildMap(mapId); } catch (e) {}
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2b1a70'); g.addColorStop(0.5, '#1a1048'); g.addColorStop(1, '#0b0726');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(170,150,255,.16)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 10; i++) { ctx.beginPath(); ctx.moveTo(i * W / 10, 0); ctx.lineTo(i * W / 10, H); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i * H / 10); ctx.lineTo(W, i * H / 10); ctx.stroke(); }
+    if (map && map.boxes && map.size) {
+      const sc = Math.min(W, H) * 0.44 / map.size;
+      for (const b of map.boxes) {
+        if (b.kind === 'wall' || b.kind === 'block' || b.kind === 'crate' || b.kind === 'container' || b.kind === 'stone') {
+          const c = b.color || [0.4, 0.35, 0.7];
+          ctx.fillStyle = 'rgba(' + Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ',.72)';
+          ctx.fillRect(W / 2 + b.x * sc - b.w * sc / 2, H / 2 + b.z * sc - b.d * sc / 2, Math.max(1, b.w * sc), Math.max(1, b.d * sc));
+        }
+      }
+      if (meta.exit) { ctx.fillStyle = '#6cf09a'; ctx.beginPath(); ctx.arc(W / 2 + meta.exit.x * sc, H / 2 + meta.exit.z * sc, 7, 0, 6.283); ctx.fill(); }
+      if (meta.start) { ctx.fillStyle = '#ffb357'; ctx.beginPath(); ctx.arc(W / 2 + meta.start.x * sc, H / 2 + meta.start.z * sc, 6, 0, 6.283); ctx.fill(); }
+    } else { ctx.fillStyle = 'rgba(190,175,255,.5)'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText((meta.name || '').toUpperCase(), W / 2, H / 2); }
+    ctx.strokeStyle = 'rgba(180,165,255,.45)'; ctx.lineWidth = 2; ctx.strokeRect(8, 8, W - 16, H - 16);
+  }
+  async function showMapLoading(mapId) {
+    const meta = MAPS[mapId] || MAPS.core;
+    const name = $('#loadMapName'), desc = $('#loadMapDesc'), rounds = $('#loadMapRounds'), size = $('#loadMapSize');
+    if (name) name.textContent = meta.name || 'КАРТА';
+    if (desc) desc.textContent = meta.desc || '';
+    if (rounds) rounds.textContent = 'РАУНДОВ ДО ПОБЕДЫ: ' + (WINS_NEEDED || 5) + ' · ИГРОКОВ: до ' + (meta.maxPlayers || 12);
+    if (size) size.textContent = (meta.sub || '') + ' · ' + (meta.tag || '');
+    drawMapPreview(mapId);
+    const bar = $('#loadMapBar'), pct = $('#loadMapPct'), step = $('#loadingSub');
+    const steps = ['Загрузка данных карты…', 'Построение геометрии…', 'Расстановка укрытий…', 'Синхронизация с сервером…', 'Готово к бою!'];
+    for (let i = 0; i <= 100; i += 4) {
+      if (bar) bar.style.width = i + '%';
+      if (pct) pct.textContent = i + '%';
+      if (step) step.textContent = steps[Math.min(steps.length - 1, Math.floor(i / 21))];
+      await delay(90);
+    }
+  }
+
   /* ---------- запуск матча ---------- */
   async function play(mode, mapId, opts) {
     if (state.launching || (state.active && !state.over)) return;
     state.launching = true;
     opts = opts || {};
-    const SOLO_MODES = ['bomb', 'allies', 'tsarev', 'duel'];
+    const SOLO_MODES = ['bomb', 'allies', 'tsarev', 'duel', 'escape'];
     mode = mode === 'online' ? 'online' : (SOLO_MODES.includes(mode) ? mode : 'tdm');
     if (mode === 'tsarev' && !MAPS[mapId]) mapId = 'sandstone';
+    if (mode === 'escape') mapId = 'maze';
     mapId = MAPS[mapId] ? mapId : 'core';
     Sound.resume(); Sound.ui();
     LobbyScene.stop();
@@ -686,7 +740,7 @@ const Game = (() => {
     hideRoundToast(); hideMatchToast();
     const loading = $('#loading');
     loading.classList.remove('hidden');
-    $('#loadingSub').textContent = 'подготовка карты «' + MAPS[mapId].name + '»…';
+    const loadPromise = showMapLoading(mapId);
 
     let joined = null, actualMode = mode, actualMapId = mapId;
     if (mode === 'online') {
@@ -709,7 +763,7 @@ const Game = (() => {
       if (!joined) actualMode = 'tdm';
       $('#loadingSub').textContent = 'подготовка карты «' + MAPS[actualMapId].name + '»…';
     }
-    await delay(mode === 'online' && joined ? 140 : 420);
+    await loadPromise;
     loading.classList.add('hidden');
     state.launching = false;
     initMatch({ mode: actualMode, mapId: actualMapId, joined });
@@ -721,7 +775,7 @@ const Game = (() => {
     state.mapId = mapId;
     state.map = buildMap(mapId);
     if (state.map && state.map.boxes) for (const bx of state.map.boxes) if (bx.kind === 'barrel') { bx.dead = false; bx.hp = 2; }
-    const IMODES = ['bomb', 'allies', 'tsarev', 'duel'];
+    const IMODES = ['bomb', 'allies', 'tsarev', 'duel', 'escape'];
     state.mode = opts.mode === 'online' ? 'online' : (IMODES.includes(opts.mode) ? opts.mode : 'tdm');
     state.gameMode = state.mode;
     state.roomMode = 'ffa';
@@ -807,6 +861,16 @@ const Game = (() => {
     p.yaw = sp.yaw || 0; p.pitch = 0; p.hp = p.maxHp; p.eye = 1.62; p.crouch = false; p.onGround = true;
     initPlayerLoadout(p);
     state.bots = spawnTeamBots(map, state.mode);
+    state.escapeExit = null;
+    if (state.mode === 'escape') {
+      const mm = map.meta || {};
+      const st = mm.start || { x: -90, z: 90 };
+      state.escapeExit = mm.exit || { x: 90, z: -90 };
+      p.pos.x = st.x; p.pos.z = st.z; p.yaw = 0;
+      const boss = state.bots[0] || makeBot(0, 't', st.x + 4, st.z - 4, st.x, st.z, 0);
+      boss.x = st.x + 5; boss.z = st.z - 5; boss.hp = boss.maxHp = 500; boss.speed = (boss.speed || 2.4) * 1.15; boss.boss = true; boss.team = 't';
+      state.bots = [boss];
+    }
     state.flowField = null;
     if (state.mode === 'bomb') {
       state.bombSite = pickBombSite(map);
@@ -822,6 +886,7 @@ const Game = (() => {
     else if (state.mode === 'allies') sub = 'Союзники 2×2 · калибровка · до ' + WINS_NEEDED + ' побед';
     else if (state.mode === 'tsarev') sub = 'Царёвы 5×5 · калибровка · до ' + WINS_NEEDED + ' побед';
     else if (state.mode === 'duel') sub = 'Дуэль 1×1 · калибровка · до ' + WINS_NEEDED + ' побед';
+    else if (state.mode === 'escape') sub = 'ПОБЕГ ОТ СНЕГУРОЧКИ · найдите выход из лабиринта';
     else sub = 'уничтожьте противников · ' + WINS_NEEDED + ' побед';
     showRoundToast('РАУНД ' + state.round, sub, 2200);
     Sound.roundStart();
@@ -1699,6 +1764,14 @@ const Game = (() => {
 
   function update(dt) {
     if (state.buyOpen) return;
+    if (state.mode === 'escape' && state.phase === 'fight' && state.player && state.escapeExit && !state.dead) {
+      const ep = state.player.pos, ex = state.escapeExit;
+      if (Math.hypot(ep.x - ex.x, ep.z - ex.z) < 4.5) {
+        state.scoreCT = WINS_NEEDED - 1; state.scoreT = 0;
+        endRound('ct', 'ПОБЕГ УДАЛСЯ!');
+        return;
+      }
+    }
     const p = state.player;
     if (!p) return;
     const k = state.keys;
@@ -2460,6 +2533,21 @@ const Game = (() => {
         });
         return;
       }
+      if (k.type === 'lollipop' || k.type === 'tree') {
+        const it = t * 0.001;
+        const u = insp;
+        const spinY = u > 0 ? Math.sin(u * Math.PI) * Math.PI * 3 + u * Math.PI * 2 : Math.sin(it * 1.6) * 0.16;
+        const px = 0.235 + bobX - sw * 0.13 - insP * 0.03;
+        const py = -0.195 + bobY - drop + sw * 0.06 + insP * 0.11 + Math.sin(it * 1.4) * 0.006;
+        const pz = -0.45 - sw * 0.08 + insP * 0.03;
+        const rx = 0.78 - sw * 1.30 + Math.sin(it * 1.2) * 0.03 + insP * 0.30;
+        const ry = 0.24 - sw * 0.18 + insP * 0.40;
+        const rz = -0.36 + sw * 0.85 - insP * 0.15;
+        drawModel(R, key, px, py, pz, rx, ry, rz, k.type === 'tree' ? 1.18 : 1.05, {
+          palette: kp, hands: true, spinY, mirrorHands: false, glove: gp.glove, isPistol: false
+        });
+        return;
+      }
       if (k.type === 'm9') {
         // M9: тяжёлый штык-нож с bowie-клинком и ребристой рукоятью, удар широкий рубящий.
         const p2 = insP;
@@ -2493,6 +2581,7 @@ const Game = (() => {
       return;
     }
     const isPistol = w.cat === 'pistol';
+    const blend = clamp((ads - 0.12) / 0.68, 0, 1);
     if (w.id === 'dualies') {
       // Две беретты: правая и левая в отдельных руках; после каждого выстрела отдача и вспышка чередуются.
       const side = state.dualSide === 1 ? 1 : 0; // 0 — правая, 1 — левая
@@ -2527,7 +2616,6 @@ const Game = (() => {
     const hipY = isPistol ? -0.200 : (w.cat === 'sniper' || w.cat === 'heavy' ? -0.225 : -0.235);
     const hipZ = isPistol ? -0.38 : (w.cat === 'sniper' ? -0.46 : (w.cat === 'heavy' ? -0.42 : -0.40));
     const adsY = -0.46, adsZ = -0.45;
-    const blend = clamp((ads - 0.12) / 0.68, 0, 1);
     const px = lerp(hipX + bobX, 0.0, blend) + insP * 0.05;
     const py = lerp(hipY + bobY - dip - kick * 0.014, adsY, blend) + insP * 0.10;
     const pz = lerp(hipZ + kick * 0.05, adsZ, blend) + insP * 0.04;
@@ -3055,10 +3143,17 @@ const Game = (() => {
   }
 
   /* ---------- цикл ---------- */
+  let perfAcc = 0, perfFrames = 0;
   function loop(now) {
     if (!state.active) { loopRunning = false; return; }
     const dt = Math.min(0.05, Math.max(0.001, (now - state.lastT) / 1000 || 0.016));
     state.lastT = now;
+    perfAcc += dt; perfFrames++;
+    if (perfAcc >= 1.2) {
+      const fps = perfFrames / perfAcc; perfFrames = 0; perfAcc = 0;
+      if (fps < 32 && renderer.perfScale > 0.5) { renderer.perfScale = Math.max(0.5, renderer.perfScale - 0.12); document.body.classList.add('low-perf'); }
+      else if (fps > 52 && renderer.perfScale < 1) { renderer.perfScale = Math.min(1, renderer.perfScale + 0.05); if (renderer.perfScale >= 0.95) document.body.classList.remove('low-perf'); }
+    }
     if (!state.paused && !state.over && !state.buyOpen) update(dt);
     drawWorld();
     drawHud();

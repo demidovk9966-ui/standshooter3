@@ -130,9 +130,12 @@ const KNIVES = {
   karambit_frost: { id: 'karambit_frost', name: 'Керамбит «Мороз»', type: 'karambit', priceGold: 420, desc: 'Зимний керамбит из ледяной стали', c1: '#285078', c2: '#bdefff', grip: '#142338' },
   karambit_gold: { id: 'karambit_gold', name: 'Керамбит «Золото»', type: 'karambit', priceGold: 520, desc: 'Позолоченный керамбит с чёрной рукоятью', c1: '#8f620f', c2: '#ffd45a', grip: '#1c1710' },
   m9_steel: { id: 'm9_steel', name: 'M9 «Байонет»', type: 'm9', priceGold: 480, desc: 'Тяжёлый штык-нож M9 с широким клинком', c1: '#4c5868', c2: '#c7d3e2', grip: '#1b1f27' },
-  m9_tiger: { id: 'm9_tiger', name: 'M9 «Тигр»', type: 'm9', priceGold: 650, desc: 'M9 с огненным тигриным окрасом клинка', c1: '#8a4a0c', c2: '#ffb52e', grip: '#24170c' }
+  m9_tiger: { id: 'm9_tiger', name: 'M9 «Тигр»', type: 'm9', priceGold: 650, desc: 'M9 с огненным тигриным окрасом клинка', c1: '#8a4a0c', c2: '#ffb52e', grip: '#24170c' },
+  lollipop_red: { id: 'lollipop_red', name: 'Леденец «Красный»', type: 'lollipop', priceGold: 300, desc: 'Новогодний леденец на палочке — крутится на пальце при осмотре', c1: '#ff2b45', c2: '#fff2f4', grip: '#f4f0e8' },
+  lollipop_blue: { id: 'lollipop_blue', name: 'Леденец «Синий»', type: 'lollipop', priceGold: 300, desc: 'Леденец в синей глазури — крутится на пальце при осмотре', c1: '#2a7bff', c2: '#f0f8ff', grip: '#f4f0e8' },
+  xmas_tree: { id: 'xmas_tree', name: 'Ёлочка', type: 'tree', priceGold: 400, desc: 'Маленькая новогодняя ёлочка, крутится на пальце', c1: '#1f8a4c', c2: '#ffd15a', grip: '#6b4222' }
 };
-const KNIFE_ORDER = ['kitchen_steel', 'kitchen_damascus', 'butterfly_blue', 'butterfly_gold', 'karambit_ember', 'karambit_frost', 'karambit_gold', 'm9_steel', 'm9_tiger'];
+const KNIFE_ORDER = ['kitchen_steel', 'kitchen_damascus', 'butterfly_blue', 'butterfly_gold', 'karambit_ember', 'karambit_frost', 'karambit_gold', 'm9_steel', 'm9_tiger', 'lollipop_red', 'lollipop_blue', 'xmas_tree'];
 const WEAPON_SKINS = {
   factory: { id: 'factory', name: 'Заводской', price: 0, desc: 'Стандартное тёмное оружие', c1: '#2f3b4d', c2: '#9fb2c8', c3: '#eef4fb', c4: '#141a22' },
   sakura: { id: 'sakura', name: 'Сакура', price: 350, desc: 'Розовое цветение на стали', c1: '#ff6fa5', c2: '#ffd2e4', c3: '#fff5fa', c4: '#5a223d' },
@@ -288,7 +291,8 @@ const Store = (() => {
 
 const DEFAULT_SAVE = {
   name: 'Игрок',
-  xp: 0, silver: 250, gold: 120, level: 1,
+  xp: 0, silver: 250, gold: 120, snowballs: 0, level: 1,
+  authorCode: '', authorGifts: {}, promosUsed: [],
   kills: 0, shots: 0, hits: 0, wins: 0, bestRound: 0,
   owned: ['ash', 'ded_moroz'], equipped: 'ded_moroz',
   ownedWeapons: ['rifle'], equippedWeapon: 'rifle', boostXp: 0,
@@ -305,7 +309,7 @@ const DEFAULT_SAVE = {
     touchLayout: null, touchScale: 100,
     cross: { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true } },
   daily: { last: '', streak: 0 },
-  account: { id: '', token: '' },
+  account: { id: '', token: '', login: '', passHash: '', salt: '', authed: false },
   friends: [],
   inventory: [], equippedItem: '', casesOpened: 0, battlePass: { xp: 0, claimed: [] },
   relayFriends: [], relayFriendProfiles: []
@@ -320,7 +324,11 @@ function loadSave() {
     clan: { ...base.clan, ...(s.clan || {}) },
     settings: { ...base.settings, ...(s.settings || {}) },
     daily: { ...base.daily, ...(s.daily || {}) },
-    account: { id: String((s.account && s.account.id) || ''), token: String((s.account && s.account.token) || '') },
+    account: { id: String((s.account && s.account.id) || ''), token: String((s.account && s.account.token) || ''), login: String((s.account && s.account.login) || ''), passHash: String((s.account && s.account.passHash) || ''), salt: String((s.account && s.account.salt) || ''), authed: !!(s.account && s.account.authed) },
+    snowballs: Math.max(0, Math.floor(+s.snowballs || 0)),
+    authorCode: String(s.authorCode || '').slice(0, 24),
+    authorGifts: (s.authorGifts && typeof s.authorGifts === 'object') ? s.authorGifts : {},
+    promosUsed: Array.isArray(s.promosUsed) ? s.promosUsed.map(String) : [],
     friends: Array.isArray(s.friends) ? s.friends.filter(f => f && f.n).map(f => ({ n: String(f.n).slice(0, 16) })) : [],
     relayFriends: Array.isArray(s.relayFriends) ? Array.from(new Set(s.relayFriends.map(String).filter(x => /^\d{8}$/.test(x)))) : [],
     relayFriendProfiles: Array.isArray(s.relayFriendProfiles) ? s.relayFriendProfiles.filter(f => f && /^\d{8}$/.test(String(f.id || ''))) : [],
@@ -332,7 +340,7 @@ function loadSave() {
   if (!SKINS[out.equipped] || !out.owned.includes(out.equipped)) out.equipped = 'ash';
   if (!MAPS[out.map]) out.map = 'core';
   if (out.mode === 'solo') out.mode = 'tdm';
-  if (!['online', 'tdm', 'bomb', 'allies', 'tsarev', 'duel'].includes(out.mode)) out.mode = 'online';
+  if (!['online', 'tdm', 'bomb', 'allies', 'tsarev', 'duel', 'escape'].includes(out.mode)) out.mode = 'online';
   out.ownedStickers = Array.isArray(s.ownedStickers) ? Array.from(new Set(s.ownedStickers.map(String).filter(id => STICKERS[id]))) : [];
   out.weaponStickers = {};
   if (s.weaponStickers && typeof s.weaponStickers === 'object') {
@@ -619,6 +627,8 @@ uniform vec3 uSH;
 uniform vec3 uSG;
 uniform float uFogAmt;
 uniform float uEmissive;
+uniform float uRainbow;
+uniform float uTime;
 void main(){
   vec3 n = normalize(vN);
   vec3 L = normalize(uLight);
@@ -633,6 +643,10 @@ void main(){
   else if (slot < 2.5) baseCol = uS2;
   else if (slot < 3.5) baseCol = uSH;
   else baseCol = uSG;
+  if (uRainbow > 0.5) {
+    float hue = uTime * 0.35 + vN.x * 0.45 + vN.y * 0.35 + vN.z * 0.45 + slot * 0.17;
+    baseCol = 0.52 + 0.48 * cos(6.28318 * (hue + vec3(0.0, 0.33, 0.67)));
+  }
   vec3 c = baseCol * (amb + diff * 0.84 + back + fill);
   float fog = clamp((vDist - 16.0) / 70.0, 0.0, 1.0) * uFogAmt * (1.0 - uEmissive * 0.6);
   c = mix(c, uFog, fog);
@@ -687,6 +701,9 @@ class Renderer {
     this.uFill = gl.getUniformLocation(this.prog, 'uFill');
     this.uFogAmt = gl.getUniformLocation(this.prog, 'uFogAmt');
     this.uEmissive = gl.getUniformLocation(this.prog, 'uEmissive');
+    this.uRainbow = gl.getUniformLocation(this.prog, 'uRainbow');
+    this.uTime = gl.getUniformLocation(this.prog, 'uTime');
+    this.perfScale = 1;
     this.uS1 = gl.getUniformLocation(this.prog, 'uS1');
     this.uS2 = gl.getUniformLocation(this.prog, 'uS2');
     this.uSH = gl.getUniformLocation(this.prog, 'uSH');
@@ -768,8 +785,9 @@ class Renderer {
   resize() {
     if (!this.ok) return;
     const c = this.canvas;
-    const q = SAVE.settings.quality;
-    const cap = q === 'low' ? 1 : (q === 'medium' ? 1.5 : 2);
+    const q = (SAVE.settings && SAVE.settings.quality) || 'medium';
+    const baseCap = q === 'low' ? 0.62 : (q === 'medium' ? 0.82 : 1.05);
+    const cap = Math.max(0.45, baseCap * (this.perfScale || 1));
     const dpr = Math.min(window.devicePixelRatio || 1, cap);
     const w = Math.max(1, Math.floor(c.clientWidth * dpr));
     const h = Math.max(1, Math.floor(c.clientHeight * dpr));
@@ -818,6 +836,8 @@ class Renderer {
     gl.uniform3fv(this.uFill, new Float32Array(this.fill));
     gl.uniform1f(this.uFogAmt, 0.92);
     gl.uniform1f(this.uEmissive, 0);
+    if (this.uRainbow) gl.uniform1f(this.uRainbow, 0);
+    if (this.uTime) gl.uniform1f(this.uTime, performance.now() * 0.001);
     this._bindMesh(this.mesh);
     return { W, H };
   }
@@ -832,6 +852,11 @@ class Renderer {
     gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, 40, 24);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
     this.boundMesh = mesh;
+  }
+  setRainbow(on) {
+    if (!this.ok) return;
+    if (this.uRainbow) this.gl.uniform1f(this.uRainbow, on ? 1 : 0);
+    if (this.uTime) this.gl.uniform1f(this.uTime, performance.now() * 0.001);
   }
   setPalette(s1, s2, sh, sg) {
     if (!this.ok) return;
@@ -923,6 +948,8 @@ class Renderer {
     gl.uniform3fv(this.uEye, new Float32Array([0, 0, 0]));
     gl.uniform1f(this.uFogAmt, 0);
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (this.uRainbow) gl.uniform1f(this.uRainbow, 0);
+    if (this.uTime) gl.uniform1f(this.uTime, performance.now() * 0.001);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     this.viewP = P;
