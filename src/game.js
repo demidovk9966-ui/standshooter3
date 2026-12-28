@@ -3302,6 +3302,8 @@ const Game = (() => {
         if (state.scoreboardOpen) { state.scoreboardOpen = false; e.preventDefault(); return; }
         if (modalOpen) { if (typeof closeModal === 'function') closeModal(); return; }
         if (hubOpen) { if (typeof closeHub === 'function') closeHub(); return; }
+        const tlEditor = $('#touchLayout');
+        if (tlEditor && !tlEditor.classList.contains('hidden')) { closeTouchLayoutEditor(false); e.preventDefault(); return; }
         if (state.buyOpen) { closeBuyMenu(); e.preventDefault(); return; }
         if (state.active && !state.over) {
           if (state.paused) setPaused(false); else setPaused(true);
@@ -3387,6 +3389,27 @@ const Game = (() => {
     if (specNext) specNext.addEventListener('click', () => cycleSpectate(1));
     const touchShopBtn = $('#touchShop');
     if (touchShopBtn) touchShopBtn.addEventListener('click', e => { e.preventDefault(); openBuyMenu(); });
+    const tMenuBtn = $('#tMenu');
+    if (tMenuBtn) tMenuBtn.addEventListener('pointerdown', e => { e.preventDefault(); if (state.active && !state.over) setPaused(true); });
+    const tInspectBtn = $('#tInspect');
+    if (tInspectBtn) tInspectBtn.addEventListener('pointerdown', e => { e.preventDefault(); startInspect(); });
+    const touchLayoutBtn = $('#btnTouchLayout');
+    if (touchLayoutBtn) touchLayoutBtn.addEventListener('click', openTouchLayoutEditor);
+    const tlSave = $('#tlSave'); if (tlSave) tlSave.addEventListener('click', () => closeTouchLayoutEditor(true));
+    const tlClose = $('#tlClose'); if (tlClose) tlClose.addEventListener('click', () => closeTouchLayoutEditor(false));
+    const tlReset = $('#tlReset'); if (tlReset) tlReset.addEventListener('click', () => {
+      touchEditDraft = JSON.parse(JSON.stringify(TOUCH_DEFAULTS));
+      const sc = $('#tlScale'); if (sc) sc.value = '100';
+      const sv = $('#tlScaleVal'); if (sv) sv.textContent = '100%';
+      const ed = $('#touchLayout'); if (ed) ed.style.setProperty('--t-scale', '1');
+      renderTouchEditorNodes();
+    });
+    const tlScale = $('#tlScale'); if (tlScale) tlScale.addEventListener('input', e => {
+      const v = clamp(+e.target.value || 100, 70, 130);
+      const sv = $('#tlScaleVal'); if (sv) sv.textContent = v + '%';
+      const ed = $('#touchLayout'); if (ed) ed.style.setProperty('--t-scale', (v / 100).toFixed(2));
+    });
+    applyTouchLayout();
     bindTouch();
     window.addEventListener('touchstart', () => {
       if (state.active && !state.isTouch) {
@@ -3395,6 +3418,102 @@ const Game = (() => {
         updateLockUi();
       }
     }, { passive: true });
+  }
+
+  /* ---------- раскладка сенсорных кнопок ---------- */
+  const TOUCH_DEFAULTS = {
+    fire: { x: 84, y: 72 }, ads: { x: 67, y: 57 }, reload: { x: 90, y: 42 },
+    jump: { x: 76, y: 84 }, crouch: { x: 57, y: 79 }, inspect: { x: 77, y: 30 },
+    shop: { x: 50, y: 16 }, menu: { x: 93, y: 14 }, joy: { x: 14, y: 75 }
+  };
+  const TOUCH_LABELS = { fire: 'ОГОНЬ', ads: 'ПРИЦЕЛ', reload: 'ПЕРЕЗ.', jump: 'ПРЫЖОК', crouch: 'СЕСТЬ', inspect: 'ОСМОТР', shop: 'МАГАЗИН', menu: 'МЕНЮ', joy: 'ДЖОЙСТИК' };
+  let touchEditDraft = null;
+
+  function touchLayoutData() {
+    const src = (SAVE.settings && SAVE.settings.touchLayout) || {};
+    const out = {};
+    for (const k in TOUCH_DEFAULTS) {
+      const p = src[k] || {};
+      out[k] = {
+        x: clamp(Number.isFinite(+p.x) ? +p.x : TOUCH_DEFAULTS[k].x, 3, 97),
+        y: clamp(Number.isFinite(+p.y) ? +p.y : TOUCH_DEFAULTS[k].y, 3, 97)
+      };
+    }
+    return out;
+  }
+  function touchScaleValue() {
+    const v = +((SAVE.settings && SAVE.settings.touchScale) || 100);
+    return clamp(Number.isFinite(v) ? v : 100, 70, 130);
+  }
+  function applyTouchLayout() {
+    const ui = $('#touchUI'); if (!ui) return;
+    const data = touchLayoutData();
+    ui.style.setProperty('--t-scale', (touchScaleValue() / 100).toFixed(2));
+    $$('[data-tctl]', ui).forEach(el => {
+      const p = data[el.dataset.tctl]; if (!p) return;
+      el.style.left = p.x + '%'; el.style.top = p.y + '%';
+    });
+  }
+  function renderTouchEditorNodes() {
+    const field = $('#tlField'); if (!field || !touchEditDraft) return;
+    field.innerHTML = '';
+    for (const k in TOUCH_DEFAULTS) {
+      const p = touchEditDraft[k];
+      const el = document.createElement(k === 'joy' ? 'div' : 'button');
+      if (k !== 'joy') el.type = 'button';
+      el.className = 'tl-node ' + (k === 'joy' ? 'tl-joy' : 'tl-btn tl-' + k);
+      el.dataset.ctl = k;
+      el.innerHTML = k === 'joy' ? '<span class="tl-joy-base"><i></i></span><em>' + TOUCH_LABELS[k] + '</em>' : TOUCH_LABELS[k];
+      el.style.left = p.x + '%'; el.style.top = p.y + '%';
+      let drag = null;
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        const r = field.getBoundingClientRect();
+        drag = { id: e.pointerId, r, sx: e.clientX, sy: e.clientY, px: p.x, py: p.y };
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+        el.classList.add('drag');
+      });
+      el.addEventListener('pointermove', e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        e.preventDefault();
+        const nx = clamp(drag.px + (e.clientX - drag.sx) / drag.r.width * 100, 3, 97);
+        const ny = clamp(drag.py + (e.clientY - drag.sy) / drag.r.height * 100, 3, 97);
+        touchEditDraft[k] = { x: Math.round(nx * 10) / 10, y: Math.round(ny * 10) / 10 };
+        el.style.left = nx + '%'; el.style.top = ny + '%';
+      });
+      const end = e => { if (drag && e.pointerId === drag.id) { drag = null; el.classList.remove('drag'); } };
+      el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+      field.appendChild(el);
+    }
+  }
+  function openTouchLayoutEditor() {
+    if (!state.active || state.over) return;
+    if (!state.paused) setPaused(true);
+    $('#pause').classList.add('hidden');
+    touchEditDraft = touchLayoutData();
+    const ed = $('#touchLayout'); if (!ed) return;
+    ed.classList.remove('hidden'); ed.setAttribute('aria-hidden', 'false');
+    ed.style.setProperty('--t-scale', (touchScaleValue() / 100).toFixed(2));
+    const sc = $('#tlScale'); if (sc) sc.value = String(touchScaleValue());
+    const sv = $('#tlScaleVal'); if (sv) sv.textContent = touchScaleValue() + '%';
+    renderTouchEditorNodes();
+  }
+  function closeTouchLayoutEditor(save) {
+    const ed = $('#touchLayout');
+    if (save && touchEditDraft) {
+      SAVE.settings.touchLayout = touchEditDraft;
+      const sc = +((($('#tlScale') || {}).value) || 100);
+      SAVE.settings.touchScale = clamp(Number.isFinite(sc) ? sc : 100, 70, 130);
+      saveNow();
+      applyTouchLayout();
+      if (typeof toast === 'function') toast('Раскладка кнопок сохранена', 1800, 'ok');
+    }
+    touchEditDraft = null;
+    if (ed) { ed.classList.add('hidden'); ed.setAttribute('aria-hidden', 'true'); }
+    if (state.active && !state.over) {
+      $('#pause').classList.remove('hidden');
+      updatePauseStats();
+    }
   }
 
   function bindTouch() {

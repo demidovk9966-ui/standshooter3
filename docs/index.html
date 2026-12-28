@@ -42,7 +42,7 @@
       </nav>
       <div class="s2-rail-foot">
         <div class="brand-mark s2-rail-logo">S3</div>
-        <div class="version">v2.15.0</div>
+        <div class="version">v2.16.0</div>
       </div>
     </aside>
 
@@ -316,17 +316,30 @@
 
     <div class="touch-ui hidden" id="touchUI">
       <div class="touch-look" id="touchLook"></div>
-      <div class="joy-zone" id="joyZone">
+      <div class="joy-zone s3-touch-pos" id="joyZone" data-tctl="joy">
         <div class="joy-base"><i id="joyKnob"></i></div>
       </div>
-      <div class="touch-btns">
-        <button id="tFire" class="t-btn t-fire">ОГОНЬ</button>
-        <button id="tAds" class="t-btn t-small">ПРИЦЕЛ</button>
-        <button id="tJump" class="t-btn t-small">ПРЫЖОК</button>
-        <button id="tReload" class="t-btn t-small">ПЕРЕЗ.</button>
-        <button id="tCrouch" class="t-btn t-small">СЕСТЬ</button>
-        <button id="touchShop" class="t-btn t-small">МАГАЗИН</button>
+      <button id="tMenu" class="t-btn s3-touch-pos t-menu" data-tctl="menu" type="button">МЕНЮ</button>
+      <button id="touchShop" class="t-btn s3-touch-pos t-shop" data-tctl="shop" type="button">МАГАЗИН</button>
+      <button id="tInspect" class="t-btn s3-touch-pos t-inspect" data-tctl="inspect" type="button">ОСМОТР</button>
+      <button id="tFire" class="t-btn s3-touch-pos t-fire" data-tctl="fire" type="button">ОГОНЬ</button>
+      <button id="tAds" class="t-btn s3-touch-pos t-small" data-tctl="ads" type="button">ПРИЦЕЛ</button>
+      <button id="tReload" class="t-btn s3-touch-pos t-small" data-tctl="reload" type="button">ПЕРЕЗ.</button>
+      <button id="tJump" class="t-btn s3-touch-pos t-small" data-tctl="jump" type="button">ПРЫЖОК</button>
+      <button id="tCrouch" class="t-btn s3-touch-pos t-small" data-tctl="crouch" type="button">СЕСТЬ</button>
+    </div>
+
+    <div class="touch-layout hidden" id="touchLayout" aria-hidden="true">
+      <div class="tl-bar">
+        <div class="tl-title"><b>РАСКЛАДКА КНОПОК</b><span>Перетаскивайте кнопки и джойстик, затем нажмите «Сохранить»</span></div>
+        <label class="tl-scale">Размер <input type="range" id="tlScale" min="70" max="130" step="5" value="100"><b id="tlScaleVal">100%</b></label>
+        <div class="tl-actions">
+          <button type="button" class="secondary" id="tlReset">Сброс</button>
+          <button type="button" class="primary" id="tlSave">Сохранить</button>
+          <button type="button" class="secondary" id="tlClose">Закрыть</button>
+        </div>
       </div>
+      <div class="tl-field" id="tlField"></div>
     </div>
 
     <div class="pause-screen hidden" id="pause">
@@ -336,6 +349,7 @@
         <p id="pauseText">Курсор освобождён. Нажмите «Продолжить», чтобы вернуться в бой.</p>
         <div class="pause-btns">
           <button class="primary" id="btnResume">Продолжить</button>
+          <button class="secondary" id="btnTouchLayout" type="button">Настроить кнопки</button>
           <button class="secondary" id="btnQuit">Выйти в лобби</button>
         </div>
         <div class="pause-stats" id="pauseStats"></div>

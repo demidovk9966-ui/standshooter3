@@ -302,6 +302,7 @@ const DEFAULT_SAVE = {
   avatar: '',
   clan: { name: '', tag: '', motto: '', emblem: 's3', color: '#ff7a1a', xp: 0, members: [] },
   settings: { sens: 1.0, fov: 88, volume: 65, quality: 'high', invert: false, showFps: true, serverUrl: '',
+    touchLayout: null, touchScale: 100,
     cross: { color: '#f3f7fc', size: 8, thick: 2, gap: 7, dot: true } },
   daily: { last: '', streak: 0 },
   account: { id: '', token: '' },
