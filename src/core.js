@@ -604,13 +604,11 @@ uniform vec3 uEye;
 varying vec3 vN;
 varying vec4 vColor;
 varying float vDist;
-varying vec3 vWorld;
 void main(){
   vec4 wp = uM * vec4(aPos, 1.0);
   vN = mat3(uM) * aNorm;
   vColor = aColor;
   vDist = length(wp.xyz - uEye);
-  vWorld = wp.xyz;
   gl_Position = uVP * wp;
 }`;
 
@@ -619,10 +617,7 @@ precision mediump float;
 varying vec3 vN;
 varying vec4 vColor;
 varying float vDist;
-varying vec3 vWorld;
 uniform vec3 uColor;
-uniform vec3 uColor2;
-uniform float uFloor;
 uniform vec3 uFog;
 uniform vec3 uLight;
 uniform vec3 uFill;
@@ -648,11 +643,6 @@ void main(){
   else if (slot < 2.5) baseCol = uS2;
   else if (slot < 3.5) baseCol = uSH;
   else baseCol = uSG;
-  if (uFloor > 0.5) {
-    vec2 fg = floor(vWorld.xz / 3.0);
-    float chk = mod(fg.x + fg.y, 2.0);
-    baseCol = mix(uColor, uColor2, chk);
-  }
   if (uRainbow > 0.5) {
     float hue = uTime * 0.35 + vN.x * 0.45 + vN.y * 0.35 + vN.z * 0.45 + slot * 0.17;
     baseCol = 0.52 + 0.48 * cos(6.28318 * (hue + vec3(0.0, 0.33, 0.67)));
@@ -691,8 +681,8 @@ class Renderer {
     this.skyTop = [0.03, 0.05, 0.085];
     this.sun = [0.42, 0.23, 0.10];
     this.fill = [0.18, 0.32, 0.58];
-    const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: true, stencil: false, preserveDrawingBuffer: false, powerPreference: 'high-performance', desynchronized: true }) ||
-      canvas.getContext('experimental-webgl', { antialias: false, alpha: false });
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) ||
+      canvas.getContext('experimental-webgl');
     this.gl = gl;
     this.ok = !!gl;
     if (!gl) return;
@@ -705,8 +695,6 @@ class Renderer {
     this.uVP = gl.getUniformLocation(this.prog, 'uVP');
     this.uM = gl.getUniformLocation(this.prog, 'uM');
     this.uColor = gl.getUniformLocation(this.prog, 'uColor');
-    this.uColor2 = gl.getUniformLocation(this.prog, 'uColor2');
-    this.uFloor = gl.getUniformLocation(this.prog, 'uFloor');
     this.uEye = gl.getUniformLocation(this.prog, 'uEye');
     this.uFog = gl.getUniformLocation(this.prog, 'uFog');
     this.uLight = gl.getUniformLocation(this.prog, 'uLight');
@@ -739,11 +727,6 @@ class Renderer {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.clearColor(this.fog[0], this.fog[1], this.fog[2], 1);
-    this._resizeKey = '';
-    this._ident = M4.create();
-    this._aEye = new Float32Array(3); this._aFog = new Float32Array(3); this._aLight = new Float32Array([0.45, 0.86, 0.35]);
-    this._aFill = new Float32Array(3); this._aSkyTop = new Float32Array(3); this._aSkyHor = new Float32Array(3); this._aSkySun = new Float32Array(3);
-    if (this.uFloor) gl.uniform1f(this.uFloor, 0);
   }
   _program(vsSrc, fsSrc) {
     const gl = this.gl;
@@ -803,15 +786,11 @@ class Renderer {
     if (!this.ok) return;
     const c = this.canvas;
     const q = (SAVE.settings && SAVE.settings.quality) || 'medium';
-    const baseCap = q === 'low' ? 0.34 : (q === 'medium' ? 0.46 : 0.60);
-    const cap = Math.max(0.22, baseCap * (this.perfScale || 1));
+    const baseCap = q === 'low' ? 0.62 : (q === 'medium' ? 0.82 : 1.05);
+    const cap = Math.max(0.45, baseCap * (this.perfScale || 1));
     const dpr = Math.min(window.devicePixelRatio || 1, cap);
-    const cw = c.clientWidth || 1, ch = c.clientHeight || 1;
-    const w = Math.max(1, Math.floor(cw * dpr));
-    const h = Math.max(1, Math.floor(ch * dpr));
-    const key = cw + 'x' + ch + '@' + w + 'x' + h;
-    if (this._resizeKey === key && c.width === w && c.height === h) return;
-    this._resizeKey = key;
+    const w = Math.max(1, Math.floor(c.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(c.clientHeight * dpr));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     this.gl.viewport(0, 0, w, h);
   }
@@ -836,11 +815,9 @@ class Renderer {
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
       gl.useProgram(this.skyProg);
-      const aST = this._aSkyTop, aSH = this._aSkyHor, aSS = this._aSkySun;
-      aST[0] = this.skyTop[0]; aST[1] = this.skyTop[1]; aST[2] = this.skyTop[2];
-      aSH[0] = this.fog[0]; aSH[1] = this.fog[1]; aSH[2] = this.fog[2];
-      aSS[0] = this.sun[0]; aSS[1] = this.sun[1]; aSS[2] = this.sun[2];
-      gl.uniform3fv(this.uSkyTop, aST); gl.uniform3fv(this.uSkyHorizon, aSH); gl.uniform3fv(this.uSkySun, aSS);
+      gl.uniform3fv(this.uSkyTop, new Float32Array(this.skyTop));
+      gl.uniform3fv(this.uSkyHorizon, new Float32Array(this.fog));
+      gl.uniform3fv(this.uSkySun, new Float32Array(this.sun));
       gl.uniform1f(this.uSkyShift, clamp(Math.sin(pitch) * 0.85, -0.55, 0.55));
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyVbo);
       gl.enableVertexAttribArray(this.aSky);
@@ -853,15 +830,13 @@ class Renderer {
 
     gl.useProgram(this.prog);
     gl.uniformMatrix4fv(this.uVP, false, this.VP);
-    const eA = this._aEye, fA = this._aFog, lA = this._aLight, flA = this._aFill;
-    eA[0] = eye[0]; eA[1] = eye[1]; eA[2] = eye[2];
-    fA[0] = this.fog[0]; fA[1] = this.fog[1]; fA[2] = this.fog[2];
-    flA[0] = this.fill[0]; flA[1] = this.fill[1]; flA[2] = this.fill[2];
-    gl.uniform3fv(this.uEye, eA); gl.uniform3fv(this.uFog, fA); gl.uniform3fv(this.uLight, lA); gl.uniform3fv(this.uFill, flA);
+    gl.uniform3fv(this.uEye, new Float32Array(eye));
+    gl.uniform3fv(this.uFog, new Float32Array(this.fog));
+    gl.uniform3fv(this.uLight, new Float32Array([0.45, 0.86, 0.35]));
+    gl.uniform3fv(this.uFill, new Float32Array(this.fill));
     gl.uniform1f(this.uFogAmt, 0.92);
     gl.uniform1f(this.uEmissive, 0);
     if (this.uRainbow) gl.uniform1f(this.uRainbow, 0);
-    if (this.uFloor) gl.uniform1f(this.uFloor, 0);
     if (this.uTime) gl.uniform1f(this.uTime, performance.now() * 0.001);
     this._bindMesh(this.mesh);
     return { W, H };
@@ -877,20 +852,6 @@ class Renderer {
     gl.vertexAttribPointer(this.aColor, 4, gl.FLOAT, false, 40, 24);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
     this.boundMesh = mesh;
-  }
-  setFloorMode(on) {
-    if (!this.ok || !this.uFloor) return;
-    this.gl.uniform1f(this.uFloor, on ? 1 : 0);
-  }
-  drawStaticMesh(mesh) {
-    if (!this.ok || !mesh) return false;
-    const gl = this.gl;
-    if (this.boundMesh !== mesh) this._bindMesh(mesh);
-    gl.uniformMatrix4fv(this.uM, false, this._ident || (this._ident = M4.create()));
-    gl.uniform3f(this.uColor, 1, 1, 1);
-    gl.uniform1f(this.uEmissive, 0);
-    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-    return true;
   }
   setRainbow(on) {
     if (!this.ok) return;
@@ -984,7 +945,7 @@ class Renderer {
     if (!W || !H) return false;
     const P = M4.perspective(M4.create(), ((fovDeg || 70) * Math.PI / 180), W / H, 0.02, 12);
     gl.uniformMatrix4fv(this.uVP, false, P);
-    const zA = this._aEye; zA[0] = 0; zA[1] = 0; zA[2] = 0; gl.uniform3fv(this.uEye, zA);
+    gl.uniform3fv(this.uEye, new Float32Array([0, 0, 0]));
     gl.uniform1f(this.uFogAmt, 0);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     if (this.uRainbow) gl.uniform1f(this.uRainbow, 0);
@@ -1005,11 +966,16 @@ class Renderer {
 
 /* ---------- общая отрисовка карты ---------- */
 function drawFloor(r, map) {
-  const s = map.size - 0.6;
-  if (r.uColor2) { r.gl.useProgram(r.prog); r.gl.uniform3f(r.uColor2, COL.floorB[0], COL.floorB[1], COL.floorB[2]); }
-  r.setFloorMode(true);
-  r.box(0, -0.05, 0, s * 2, 0.1, s * 2, COL.floorA, 0, 0);
-  r.setFloorMode(false);
+  const s = map.size - 0.6, step = 3;
+  const n = Math.ceil((s * 2) / step);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const x = -s + step / 2 + i * step;
+      const z = -s + step / 2 + j * step;
+      const col = (i + j) % 2 ? COL.floorA : COL.floorB;
+      r.box(x, -0.05, z, step, 0.1, step, col, 0, 0);
+    }
+  }
 }
 function nearColor(a, b, tol) {
   return Math.abs(a[0] - b[0]) < tol && Math.abs(a[1] - b[1]) < tol && Math.abs(a[2] - b[2]) < tol;

@@ -1928,8 +1928,3 @@ body.low-perf .lobby.s2-lobby{background:linear-gradient(180deg,#1a0d45,#0c0726 
 @keyframes twwL{50%{transform:translate(calc(-50% - 9px),-50%)}} @keyframes twwR{50%{transform:translate(calc(-50% + 9px),-50%)}}
 @keyframes twwU{50%{transform:translate(-50%,calc(-50% - 9px))}} @keyframes twwD{50%{transform:translate(-50%,calc(-50% + 9px))}}
 .touch-layout .tl-node.tl-wheel{background:rgba(40,80,110,.75);border-color:rgba(140,220,255,.75);font-size:8px;line-height:1.15;text-align:center;padding:4px}
-
-/* 2.19: режим максимальной производительности */
-body.low-perf .touch-ui .t-btn,body.low-perf .touch-ui .t-weapon-wheel,body.low-perf .joy-base,body.low-perf .joy-base i,body.low-perf .crosshair,body.low-perf .hud{backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important}
-body.low-perf .touch-ui *,body.low-perf .hud *{animation:none!important;transition:none!important}
-body.low-perf .t-weapon-wheel{border-color:rgba(140,220,255,.55)}

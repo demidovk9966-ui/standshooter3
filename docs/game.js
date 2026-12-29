@@ -291,101 +291,38 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
   return drawModel(r, key, x, y, z, rx, yaw, 0.22, sc * 0.95, { palette: pal, hands: false });
 }
 
-/* ---------- объединённые статические меши: один draw call на всю карту/звёзды ---------- */
-function makeMergedBoxMesh(r, items, key) {
-  if (!r || !r.ok || !items || !items.length) return null;
-  const verts = [], idx = [];
-  const faces = [
-    [[0, 0, 1], [-.5, -.5, .5], [.5, -.5, .5], [.5, .5, .5], [-.5, .5, .5]],
-    [[0, 0, -1], [.5, -.5, -.5], [-.5, -.5, -.5], [-.5, .5, -.5], [.5, .5, -.5]],
-    [[0, 1, 0], [-.5, .5, .5], [-.5, .5, -.5], [.5, .5, -.5], [.5, .5, .5]],
-    [[0, -1, 0], [-.5, -.5, -.5], [-.5, -.5, .5], [.5, -.5, .5], [.5, -.5, -.5]],
-    [[1, 0, 0], [.5, -.5, .5], [.5, -.5, -.5], [.5, .5, -.5], [.5, .5, .5]],
-    [[-1, 0, 0], [-.5, -.5, -.5], [-.5, -.5, .5], [-.5, .5, .5], [-.5, .5, -.5]]
-  ];
-  let vb = 0;
-  for (const it of items) {
-    if (!it || !it.color) continue;
-    const sx = it.w || 1, sy = it.h || 1, sz = it.d || 1, rot = it.rot || 0;
-    const cr = Math.cos(rot), sr = Math.sin(rot);
-    const gain = 1 + (it.glow || 0) * 0.36;
-    const rc = Math.min(1, (it.color[0] || 0) * gain), gc = Math.min(1, (it.color[1] || 0) * gain), bc = Math.min(1, (it.color[2] || 0) * gain);
-    for (const f of faces) {
-      const n = f[0];
-      const nx = n[0] * cr + n[2] * sr, ny = n[1], nz = -n[0] * sr + n[2] * cr;
-      for (let k = 1; k <= 4; k++) {
-        const q = f[k];
-        const lx = q[0] * sx, ly = q[1] * sy, lz = q[2] * sz;
-        verts.push(it.x + lx * cr + lz * sr, it.y + ly, it.z - lx * sr + lz * cr, nx, ny, nz, rc, gc, bc, 0);
-      }
-      idx.push(vb, vb + 1, vb + 2, vb, vb + 2, vb + 3);
-      vb += 4;
-    }
-  }
-  if (!idx.length || vb > 65535) return null;
-  const gl = r.gl;
-  const vbo = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-  const ibo = gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-  return { vbo, ibo, count: idx.length, key };
-}
-const staticMeshByMap = new WeakMap();
-function getStaticMapMesh(map, r) {
-  let mesh = staticMeshByMap.get(map);
-  if (mesh !== undefined) return mesh;
-  const items = [];
-  for (const b of map.boxes) {
-    if (b.dead || b.kind === 'barrel') continue;
-    items.push({ x: b.x, y: b.h / 2, z: b.z, w: b.w, h: b.h, d: b.d, color: b.color, rot: 0, glow: 0 });
-    if (b.h > 2.8 && b.kind !== 'container' && b.kind !== 'wall') {
-      items.push({ x: b.x, y: b.h + 0.07, z: b.z, w: b.w + 0.08, h: 0.12, d: b.d + 0.08, color: COL.accent, rot: 0, glow: 1 });
-    }
-  }
-  for (const d of map.decor) {
-    const glow = (nearColor(d.color, COL.cyan, 0.06) || nearColor(d.color, COL.accent, 0.06) || nearColor(d.color, COL.accent2, 0.06)) ? 0.72 : 0;
-    items.push({ x: d.x, y: d.y, z: d.z, w: d.w, h: d.h, d: d.d, color: d.color, rot: d.rot || 0, glow });
-  }
-  mesh = makeMergedBoxMesh(r || (typeof renderer !== 'undefined' ? renderer : null), items, 'map_static');
-  staticMeshByMap.set(map, mesh);
-  return mesh;
-}
-
 /* ---------- Зимняя 3D-сцена лобби с игроком в центре ---------- */
 const LobbyScene = (() => {
   const canvas = $('#sceneCanvas');
   const renderer = new Renderer(canvas, [0.085, 0.05, 0.22]);
   renderer.skyTop = [0.022, 0.012, 0.075];
   renderer.sun = [0.34, 0.19, 0.66];
-  let running = false, t0 = performance.now(), fpsT = 0, frames = 0, runGen = 0;
+  let running = false, t0 = performance.now(), fpsT = 0, frames = 0;
 
-  let starMesh = null, starMeshTried = false;
   function drawStars(r, now) {
-    if (!starMeshTried) {
-      starMeshTried = true;
-      const items = [];
-      const n = 64;
-      for (let i = 0; i < n; i++) {
-        const r1 = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
-        const r2 = ((Math.sin(i * 78.233) * 12543.159) % 1 + 1) % 1;
-        const r3 = ((Math.sin(i * 37.719) * 9876.543) % 1 + 1) % 1;
-        const sz = 0.007 + r3 * 0.014;
-        const col = i % 5 === 0 ? [0.86, 0.74, 1.0] : (i % 5 === 1 ? [0.62, 0.80, 1.0] : [0.95, 0.93, 1.0]);
-        items.push({ x: (r1 * 2 - 1) * 7.2, y: 0.35 + r2 * 5.8, z: -3.2 - r3 * 10, w: sz, h: sz, d: sz, color: col, rot: 0, glow: 0.55 });
-      }
-      items.push({ x: -2.9, y: 3.5, z: -7.5, w: 0.045, h: 0.045, d: 0.045, color: [0.80, 0.60, 1.0], rot: 0, glow: 0.7 });
-      items.push({ x: 3.2, y: 2.8, z: -8.5, w: 0.038, h: 0.038, d: 0.038, color: [0.58, 0.82, 1.0], rot: 0, glow: 0.6 });
-      starMesh = makeMergedBoxMesh(r, items, 'lobby_stars');
+    const q = (SAVE.settings && SAVE.settings.quality) || 'medium';
+    const n = q === 'low' ? 35 : ((r.perfScale || 1) < 0.8 ? 55 : 95);
+    for (let i = 0; i < n; i++) {
+      const r1 = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+      const r2 = ((Math.sin(i * 78.233) * 12543.159) % 1 + 1) % 1;
+      const r3 = ((Math.sin(i * 37.719) * 9876.543) % 1 + 1) % 1;
+      const x = (r1 * 2 - 1) * 7.2;
+      const y = 0.35 + r2 * 5.8;
+      const z = -3.2 - r3 * 10;
+      const tw = 0.5 + 0.5 * Math.sin(now * 0.0012 + i * 2.1);
+      const sz = 0.006 + r3 * 0.013;
+      const col = i % 5 === 0 ? [0.86, 0.74, 1.0] : (i % 5 === 1 ? [0.62, 0.80, 1.0] : [0.95, 0.93, 1.0]);
+      r.box(x, y, z, sz, sz, sz, col, 0, 0.25 + 0.25 * tw);
     }
-    if (starMesh) r.drawStaticMesh(starMesh);
+    const twinkle = 0.5 + 0.5 * Math.sin(now * 0.0008);
+    r.box(-2.9, 3.5, -7.5, 0.045, 0.045, 0.045, [0.80, 0.60, 1.0], 0, 0.3 + 0.3 * twinkle);
+    r.box(3.2, 2.8, -8.5, 0.038, 0.038, 0.038, [0.58, 0.82, 1.0], 0, 0.3 + 0.3 * (1 - twinkle));
   }
 
   function draw(now) {
     if (!running) return;
-    const frameStart = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - t0) / 1000)); t0 = now;
+    renderer.resize();
     if (renderer.ok) {
       const eye = [0, 1.95, 3.25];
       renderer.begin(eye, 0, -0.117, 30.5);
@@ -404,24 +341,19 @@ const LobbyScene = (() => {
       const fps = frames / fpsT;
       const el = $('#sceneFps');
       if (el) el.textContent = Math.round(fps) + ' FPS';
-      if (fps < 88 && renderer.perfScale > 0.24) { renderer.perfScale = Math.max(0.24, renderer.perfScale - (fps < 60 ? 0.16 : 0.08)); document.body.classList.add('low-perf'); }
-      else if (fps > 96 && renderer.perfScale < 1) { renderer.perfScale = Math.min(1, renderer.perfScale + 0.03); if (renderer.perfScale >= 0.9 && fps > 97) document.body.classList.remove('low-perf'); }
-      if (fps < 92) document.body.classList.add('low-perf');
-      renderer.resize();
+      if (fps < 34 && renderer.perfScale > 0.55) { renderer.perfScale = Math.max(0.55, renderer.perfScale - 0.12); document.body.classList.add('low-perf'); }
+      else if (fps > 54 && renderer.perfScale < 1) { renderer.perfScale = Math.min(1, renderer.perfScale + 0.05); if (renderer.perfScale >= 0.95) document.body.classList.remove('low-perf'); }
       frames = 0; fpsT = 0;
     }
-    const g = runGen;
-    const spent = performance.now() - frameStart;
-    setTimeout(() => { if (running && g === runGen) draw(performance.now()); }, Math.max(0, 10 - spent));
+    requestAnimationFrame(draw);
   }
   function start() {
     if (running) return;
-    running = true; runGen++; t0 = performance.now();
+    running = true; t0 = performance.now();
     renderer.resize();
-    const g = runGen;
-    setTimeout(() => { if (running && g === runGen) draw(performance.now()); }, 0);
+    requestAnimationFrame(draw);
   }
-  function stop() { running = false; runGen++; }
+  function stop() { running = false; }
   return { start, stop, renderer };
 })();
 
@@ -870,10 +802,8 @@ const Game = (() => {
     state.netAcc = 0.1; state.saveAcc = 0; state.wantUnlock = false;
     state.target = TARGET_ONLINE;
     state.isTouch = isTouchPreferred();
-    if (state.isTouch && renderer.perfScale > 0.62) renderer.perfScale = 0.62;
     state.pointerLocked = document.pointerLockElement === worldCv;
     state.lastT = performance.now();
-    renderer.resize();
     state.vpCache = null;
     const spEl = $('#scoreboard'); if (spEl) spEl.classList.add('hidden');
     const specEl = $('#spectateOverlay'); if (specEl) specEl.classList.add('hidden');
@@ -898,7 +828,7 @@ const Game = (() => {
 
     updateLockUi();
     updateHudDom();
-    if (!loopRunning) { loopRunning = true; loopGen++; const g = loopGen; setTimeout(() => loop(performance.now(), g), 0); }
+    if (!loopRunning) { loopRunning = true; requestAnimationFrame(loop); }
   }
 
   function setupSoloMatch() {
@@ -1984,8 +1914,7 @@ const Game = (() => {
         }
       }
     }
-    const nowDom = performance.now();
-    if (!state._hudDomT || nowDom - state._hudDomT >= 55) { state._hudDomT = nowDom; updateHudDom(); }
+    updateHudDom();
   }
 
   function updateProjectiles(dt) {
@@ -2444,6 +2373,7 @@ const Game = (() => {
   function drawWorld() {
     const p = state.player, map = state.map;
     if (!p || !map) return;
+    renderer.resize();
     const shakeX = (Math.random() - 0.5) * state.shake * 0.035;
     const shakeY = (Math.random() - 0.5) * state.shake * 0.03;
     const moving = Math.min(1, Math.hypot(p.vx, p.vz) / 4.6);
@@ -2460,18 +2390,25 @@ const Game = (() => {
     const info = renderer.begin(eye, yaw, pitch, fov);
     if (!info) return;
     drawFloor(renderer, map);
-    const sm = getStaticMapMesh(map, renderer);
-    renderer.drawStaticMesh(sm);
     const nowB = performance.now();
     for (const b of map.boxes) {
-      if (b.kind !== 'barrel' || b.dead) continue;
-      const flash = b.hp === 1 && Math.sin(nowB * 0.012 + b.x) > 0.2;
-      const bc = flash ? [1.0, 0.62, 0.15] : [0.72, 0.20, 0.11];
-      renderer.boxRot(b.x, 0.55, b.z, 0.66, 1.08, 0.66, bc, 0, 0, 0, flash ? 0.55 : 0.05);
-      renderer.boxRot(b.x, 0.32, b.z, 0.72, 0.07, 0.72, [0.22, 0.20, 0.18], 0, 0, 0, 0.02);
-      renderer.boxRot(b.x, 0.78, b.z, 0.72, 0.07, 0.72, [0.22, 0.20, 0.18], 0, 0, 0, 0.02);
-      renderer.boxRot(b.x, 1.10, b.z, 0.54, 0.06, 0.54, [0.86, 0.44, 0.12], 0, 0, 0, 0.12);
+      if (b.dead) continue;
+      if (b.kind === 'barrel') {
+        const flash = b.hp === 1 && Math.sin(nowB * 0.012 + b.x) > 0.2;
+        const bc = flash ? [1.0, 0.62, 0.15] : [0.72, 0.20, 0.11];
+        renderer.boxRot(b.x, 0.55, b.z, 0.66, 1.08, 0.66, bc, 0, 0, 0, flash ? 0.55 : 0.05);
+        renderer.boxRot(b.x, 0.32, b.z, 0.72, 0.07, 0.72, [0.22, 0.20, 0.18], 0, 0, 0, 0.02);
+        renderer.boxRot(b.x, 0.78, b.z, 0.72, 0.07, 0.72, [0.22, 0.20, 0.18], 0, 0, 0, 0.02);
+        renderer.boxRot(b.x, 1.10, b.z, 0.54, 0.06, 0.54, [0.86, 0.44, 0.12], 0, 0, 0, 0.12);
+        continue;
+      }
+      renderer.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.color, 0, 0);
+      if (b.h > 2.8 && b.kind !== 'container' && b.kind !== 'wall') {
+        renderer.box(b.x, b.h + 0.07, b.z, b.w + 0.08, 0.12, b.d + 0.08, COL.accent, 0, 0.35);
+      }
     }
+    drawDecor(renderer, map);
+
     if (state.mode !== 'online') {
       for (const b of state.bots) {
         if (b === spec) continue;
@@ -2695,26 +2632,6 @@ const Game = (() => {
   }
 
   function drawCharacter(r, c, skinId, flash, isRemote) {
-    const pp = state.player;
-    const cdx = (c.x || 0) - (pp ? pp.pos.x : 0), cdz = (c.z || 0) - (pp ? pp.pos.z : 0);
-    const cdist = Math.hypot(cdx, cdz);
-    const ps = renderer.perfScale || 1;
-    if (ps < 0.82 || cdist > 30) {
-      const sk = SKINS[skinId] || SKINS.ash;
-      const c2 = hexToRgb(sk.c2).map(v => v / 255);
-      const body = flash ? [1, 0.72, 0.5] : [Math.min(1, c2[0] * 0.8 + 0.05), Math.min(1, c2[1] * 0.7 + 0.06), Math.min(1, c2[2] * 0.7 + 0.08)];
-      const y0 = c.y || 0, cr = c.crouch ? 0.76 : 1, yaw = c.yaw || 0;
-      const ultra = ps < 0.58;
-      if (!ultra) r.box(c.x, y0 + 0.42 * cr, c.z, 0.44, 0.84 * cr, 0.34, [0.14, 0.17, 0.23], yaw, 0);
-      r.box(c.x, y0 + (ultra ? 0.92 : 1.08) * cr, c.z, 0.58, (ultra ? 1.12 : 0.56) * cr, 0.36, body, yaw, flash ? 0.45 : 0);
-      r.box(c.x, y0 + 1.56 * cr, c.z, 0.28, 0.28, 0.28, body, yaw, flash ? 0.45 : 0);
-      if (!ultra && cdist < 42) {
-        const wid2 = c.weapon || 'rifle';
-        if (wid2 === 'knife') r.box(c.x + cdx * 0.04, y0 + 0.98 * cr, c.z + cdz * 0.04, 0.09, 0.09, 0.36, [0.20, 0.24, 0.30], yaw, 0);
-        else r.box(c.x + cdx * 0.05, y0 + 1.14 * cr, c.z + cdz * 0.05, 0.11, 0.13, 0.62, [0.12, 0.14, 0.19], yaw, 0);
-      }
-      return;
-    }
     const wid = c.weapon || (state.mode === 'bomb' ? 'pistol' : 'rifle');
     const knifeId = isRemote ? c.knife : SAVE.equippedKnife;
     drawHero3D(r, c.x, c.y || 0, c.z, c.yaw || 0, {
@@ -2740,7 +2657,7 @@ const Game = (() => {
   function drawHud() {
     const W = hudCv.clientWidth, H = hudCv.clientHeight;
     if (!W || !H) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (hudCv.width !== Math.floor(W * dpr) || hudCv.height !== Math.floor(H * dpr)) {
       hudCv.width = Math.floor(W * dpr); hudCv.height = Math.floor(H * dpr);
     }
@@ -2750,8 +2667,7 @@ const Game = (() => {
     const p = state.player, vp = state.vpCache;
     if (!p || !vp) return;
     const snowHudT = performance.now() * 0.001;
-    const snowN = (renderer.perfScale || 1) < 0.72 ? 0 : 12;
-    for (let i = 0; i < snowN; i++) {
+    for (let i = 0; i < 38; i++) {
       const sx = ((i * 137.5 + snowHudT * (28 + (i % 5) * 11)) % W + W) % W;
       const sy = ((i * 83.3 + snowHudT * (44 + (i % 7) * 16)) % (H + 20)) - 10;
       ctx.fillStyle = 'rgba(235,246,255,' + (0.28 + (i % 4) * 0.11) + ')';
@@ -3222,30 +3138,21 @@ const Game = (() => {
   }
 
   /* ---------- цикл ---------- */
-  let perfAcc = 0, perfFrames = 0, loopGen = 0;
-  function loop(now, gen) {
-    if (gen !== undefined && gen !== loopGen) return;
+  let perfAcc = 0, perfFrames = 0;
+  function loop(now) {
     if (!state.active) { loopRunning = false; return; }
-    const frameStart = performance.now();
-    const dt = Math.min(0.05, Math.max(0.004, (now - state.lastT) / 1000 || 0.016));
+    const dt = Math.min(0.05, Math.max(0.001, (now - state.lastT) / 1000 || 0.016));
     state.lastT = now;
     perfAcc += dt; perfFrames++;
-    if (perfAcc >= 0.7) {
+    if (perfAcc >= 1.2) {
       const fps = perfFrames / perfAcc; perfFrames = 0; perfAcc = 0;
-      if (fps < 88 && renderer.perfScale > 0.24) { renderer.perfScale = Math.max(0.24, renderer.perfScale - (fps < 60 ? 0.16 : 0.08)); document.body.classList.add('low-perf'); }
-      else if (fps > 96 && renderer.perfScale < 1) { renderer.perfScale = Math.min(1, renderer.perfScale + 0.03); if (renderer.perfScale >= 0.9 && fps > 97) document.body.classList.remove('low-perf'); }
-      if (fps < 92) document.body.classList.add('low-perf');
-      renderer.resize();
+      if (fps < 32 && renderer.perfScale > 0.5) { renderer.perfScale = Math.max(0.5, renderer.perfScale - 0.12); document.body.classList.add('low-perf'); }
+      else if (fps > 52 && renderer.perfScale < 1) { renderer.perfScale = Math.min(1, renderer.perfScale + 0.05); if (renderer.perfScale >= 0.95) document.body.classList.remove('low-perf'); }
     }
     if (!state.paused && !state.over && !state.buyOpen) update(dt);
     drawWorld();
-    state._hudFrame = (state._hudFrame || 0) + 1;
-    const hp = renderer.perfScale || 1, nowHud = performance.now();
-    const hudGap = hp > 0.72 ? 16 : 80;
-    if (!state._lastHudT || nowHud - state._lastHudT >= hudGap) { state._lastHudT = nowHud; drawHud(); }
-    const g = gen === undefined ? loopGen : gen;
-    const spent = performance.now() - frameStart;
-    setTimeout(() => { if (g === loopGen) loop(performance.now(), g); }, Math.max(0, 10 - spent));
+    drawHud();
+    requestAnimationFrame(loop);
   }
 
   /* ---------- магазин в бою: столбцы по категориям, гранаты и броня снизу ---------- */
