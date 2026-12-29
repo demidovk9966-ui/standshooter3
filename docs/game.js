@@ -391,7 +391,7 @@ const Game = (() => {
     team: 'ct', primaryId: null, secondaryId: 'usp', grenades: { he: 0, flash: 0, smoke: 0, molotov: 0 },
     roundKills: 0, roundEarned: 0, lastRoundBonus: 0, lastRoundReason: '', roundLog: [],
     inspectT: 0, inspectTotal: 1.25, scoreboardOpen: false, spectating: null, spectateIndex: 0,
-    bombHeld: false, plantT: 0, liveGrenades: [], smokes: [], fires: [], flashT: 0, grenadeCd: 0, fireTick: 0,
+    bombHeld: false, bombSelected: false, plantT: 0, liveGrenades: [], smokes: [], fires: [], flashT: 0, grenadeCd: 0, fireTick: 0,
     weapon: 'rifle', buyOpen: false, bomb: null, bombSite: null, planting: null, defuseT: 0, defuseNeed: DEFUSE_TIME, defusing: false,
     flowField: null, knifeSwing: 0, matchEnded: false, roundToastTimer: 0,
     target: TARGET_ONLINE, onlineTime: 0, roundOver: false, dead: false, respawnAt: 0, deathBy: '',
@@ -469,12 +469,13 @@ const Game = (() => {
     return true;
   }
   function selectSlot(n) {
-    if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead) return;
+    if (!state.active || state.over || state.paused || state.buyOpen || state.phase !== 'fight' || state.dead) return false;
     let id = null;
     if (n === 1) id = primaryWeaponId();
     else if (n === 2) id = secondaryWeaponId();
     else if (n === 3) id = 'knife';
-    if (id && WEAPONS[id]) selectWeapon(id, false);
+    if (id && WEAPONS[id]) return selectWeapon(id, false);
+    return false;
   }
   function initPlayerLoadout(p) {
     const sec = secondaryWeaponId();
@@ -483,7 +484,7 @@ const Game = (() => {
     if (prim && WEAPONS[prim]) p.slots[prim] = { ammo: WEAPONS[prim].mag, reserve: WEAPONS[prim].reserve };
     if (sec && WEAPONS[sec]) p.slots[sec] = { ammo: WEAPONS[sec].mag, reserve: WEAPONS[sec].reserve };
     const start = (prim && state.primaryAvail && WEAPONS[prim]) ? prim : (WEAPONS[sec] ? sec : 'knife');
-    state.weapon = '';
+    state.weapon = ''; state.bombSelected = false;
     equipWeapon(start);
     p.reload = 0;
   }
@@ -744,20 +745,13 @@ const Game = (() => {
 
     let joined = null, actualMode = mode, actualMapId = mapId;
     if (mode === 'online') {
-      $('#loadingSub').textContent = opts.create ? 'создание лобби…' : (opts.roomId ? 'подключение к лобби…' : 'подключение к онлайн-серверу…');
-      const ok = await Net.waitOnline(2200);
+      $('#loadingSub').textContent = 'подключение к единой сети…';
+      const ok = await Net.waitOnline(7000);
       if (ok) {
-        try {
-          if (opts.create) joined = await Net.createLobby(Object.assign({ map: mapId }, opts.create));
-          else if (opts.roomId) joined = await Net.joinLobby(opts.roomId);
-          else joined = await Net.join(mapId);
-        } catch (e) {
-          const code = e && e.message;
-          const msg = code === 'room_full' ? 'Лобби заполнено — возврат в лобби' : (code === 'room_not_found' ? 'Лобби уже закрыто' : 'Онлайн-недоступен — запускаю командный бой с ботами');
-          toast(msg, 3200, 'bad');
-        }
+        try { joined = await Net.join(mapId); }
+        catch (e) { toast('Единая сеть временно недоступна — запускаю бой с ботами', 3200, 'bad'); }
       } else {
-        toast('Онлайн-сервер недоступен — запускаю командный бой с ботами', 3400, 'bad');
+        toast('Единая сеть временно недоступна — запускаю бой с ботами', 3400, 'bad');
       }
       if (joined && MAPS[joined.map]) actualMapId = joined.map;
       if (!joined) actualMode = 'tdm';
@@ -2337,6 +2331,7 @@ const Game = (() => {
     $('#ammoMax').textContent = w.knife ? 0 : p.reserve;
     const sk = SKINS[SAVE.equipped] || SKINS.ash;
     $('#weaponName').textContent = w.name + ' · ' + sk.name.toUpperCase();
+    updateTouchWeaponWidget();
 
     let hint = '';
     if (p.reload > 0) hint = 'ПЕРЕЗАРЯДКА…';
@@ -3517,11 +3512,11 @@ const Game = (() => {
 
   /* ---------- раскладка сенсорных кнопок ---------- */
   const TOUCH_DEFAULTS = {
-    fire: { x: 84, y: 72 }, ads: { x: 67, y: 57 }, reload: { x: 90, y: 42 },
+    fire: { x: 84, y: 72 }, ads: { x: 67, y: 59 }, reload: { x: 92, y: 40 }, wheel: { x: 71, y: 44 },
     jump: { x: 76, y: 84 }, crouch: { x: 57, y: 79 }, inspect: { x: 77, y: 30 },
     shop: { x: 50, y: 16 }, menu: { x: 93, y: 14 }, joy: { x: 14, y: 75 }
   };
-  const TOUCH_LABELS = { fire: 'ОГОНЬ', ads: 'ПРИЦЕЛ', reload: 'ПЕРЕЗ.', jump: 'ПРЫЖОК', crouch: 'СЕСТЬ', inspect: 'ОСМОТР', shop: 'МАГАЗИН', menu: 'МЕНЮ', joy: 'ДЖОЙСТИК' };
+  const TOUCH_LABELS = { fire: 'ОГОНЬ', ads: 'ПРИЦЕЛ', reload: 'ПЕРЕЗ.', jump: 'ПРЫЖОК', crouch: 'СЕСТЬ', inspect: 'ОСМОТР', shop: 'МАГАЗИН', menu: 'МЕНЮ', joy: 'ДЖОЙСТИК', wheel: 'СМЕНА ОРУЖИЯ' };
   let touchEditDraft = null;
 
   function touchLayoutData() {
@@ -3611,6 +3606,88 @@ const Game = (() => {
     }
   }
 
+  function touchHasBomb() {
+    return state.mode === 'bomb' && state.team === 't' && !!state.bombHeld && !state.dead && !state.over;
+  }
+  function drawTouchWeaponIcon(kind, label) {
+    const cv = $('#tWeaponIcon'); if (!cv || !cv.getContext) return;
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+    g.clearRect(0, 0, W, H);
+    const stroke = '#eaf6ff', accent = '#7ee0ff', dark = 'rgba(8,14,24,.55)';
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    if (kind === 'bomb') {
+      g.fillStyle = '#2b3340'; g.strokeStyle = stroke; g.lineWidth = 4;
+      g.beginPath(); g.roundRect(26, 24, 68, 34, 8); g.fill(); g.stroke();
+      g.fillStyle = '#ff4b57'; g.beginPath(); g.arc(78, 41, 5 + (Math.sin(performance.now() / 140) > 0 ? 2 : 0), 0, 7); g.fill();
+      g.strokeStyle = accent; g.lineWidth = 3; g.beginPath(); g.moveTo(32, 26); g.quadraticCurveTo(18, 10, 42, 14); g.stroke();
+    } else if (kind === 'knife') {
+      g.fillStyle = '#b8c6d8'; g.strokeStyle = stroke; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(16, 52); g.lineTo(74, 18); g.lineTo(92, 16); g.lineTo(82, 32); g.lineTo(38, 58); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#3a2b22'; g.beginPath(); g.roundRect(8, 48, 34, 12, 5); g.fill(); g.stroke();
+    } else if (kind === 'pistol') {
+      g.fillStyle = '#c6d3e2'; g.strokeStyle = stroke; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(20, 24); g.lineTo(98, 24); g.lineTo(98, 38); g.lineTo(54, 38); g.lineTo(46, 58); g.lineTo(26, 58); g.lineTo(32, 38); g.lineTo(20, 38); g.closePath(); g.fill(); g.stroke();
+      g.strokeStyle = dark; g.lineWidth = 2; g.beginPath(); g.moveTo(26, 30); g.lineTo(88, 30); g.stroke();
+    } else {
+      g.fillStyle = '#b9c7d8'; g.strokeStyle = stroke; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(8, 34); g.lineTo(28, 28); g.lineTo(78, 28); g.lineTo(78, 22); g.lineTo(112, 22); g.lineTo(112, 34); g.lineTo(86, 36); g.lineTo(80, 46); g.lineTo(62, 46); g.lineTo(58, 38); g.lineTo(42, 38); g.lineTo(38, 54); g.lineTo(26, 54); g.lineTo(30, 38); g.lineTo(8, 42); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = accent; g.fillRect(46, 31, 22, 4);
+    }
+    const lab = $('#tWeaponLabel'); if (lab) lab.textContent = label;
+  }
+  function updateTouchWeaponWidget() {
+    const w = $('#tWeaponWheel'); if (!w) return;
+    const hasBomb = touchHasBomb();
+    if (state.bombSelected && !hasBomb) state.bombSelected = false;
+    let kind = 'rifle', label = 'ОРУЖИЕ';
+    if (state.bombSelected && hasBomb) { kind = 'bomb'; label = 'БОМБА'; }
+    else if (state.weapon === 'knife') { kind = 'knife'; label = 'НОЖ'; }
+    else if (WEAPONS[state.weapon] && (WEAPONS[state.weapon].cat === 'pistol' || state.weapon === secondaryWeaponId())) { kind = 'pistol'; label = (WEAPONS[state.weapon].name || 'ПИСТОЛЕТ').toUpperCase(); }
+    else if (WEAPONS[state.weapon]) { kind = 'rifle'; label = (WEAPONS[state.weapon].name || 'ОРУЖИЕ').toUpperCase(); }
+    w.classList.toggle('has-bomb', hasBomb);
+    w.classList.toggle('bomb-on', !!state.bombSelected && hasBomb);
+    w.dataset.kind = kind;
+    drawTouchWeaponIcon(kind, label);
+  }
+  function touchWheelAction(dir) {
+    if (!state.active || state.over || state.paused || state.buyOpen || state.dead || state.phase !== 'fight') return;
+    const w = $('#tWeaponWheel');
+    if (dir === 'left') { state.bombSelected = false; if (!selectSlot(3)) toast('Нож недоступен', 1000); }
+    else if (dir === 'right') { state.bombSelected = false; if (!selectSlot(2)) toast('Пистолета нет', 1000); }
+    else if (dir === 'down') { state.bombSelected = false; if (!selectSlot(1)) toast(state.primaryId ? 'Основное оружие недоступно' : 'Основного оружия нет', 1200); }
+    else if (dir === 'up') {
+      if (touchHasBomb()) { state.bombSelected = true; toast('БОМБА В РУКАХ — зажмите E на точке', 1600); }
+      else { toast('Бомбы у вас нет', 1200); }
+    }
+    if (w) { w.classList.remove('swipe-left', 'swipe-right', 'swipe-up', 'swipe-down'); void w.offsetWidth; w.classList.add('swipe-' + dir); }
+    updateTouchWeaponWidget();
+  }
+  function bindTouchWeaponWheel() {
+    const w = $('#tWeaponWheel'); if (!w) return;
+    let drag = null;
+    w.addEventListener('pointerdown', e => {
+      if (!state.active || state.over) return;
+      e.preventDefault(); e.stopPropagation();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, used: false };
+      w.classList.add('down');
+      try { w.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    w.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id || drag.used) return;
+      e.preventDefault(); e.stopPropagation();
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      const th = Math.max(18, w.getBoundingClientRect().width * 0.22);
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
+      drag.used = true;
+      if (Math.abs(dx) >= Math.abs(dy)) touchWheelAction(dx < 0 ? 'left' : 'right');
+      else touchWheelAction(dy < 0 ? 'up' : 'down');
+    });
+    const end = e => {
+      if (drag && e.pointerId === drag.id) { drag = null; w.classList.remove('down'); }
+    };
+    w.addEventListener('pointerup', end); w.addEventListener('pointercancel', end);
+    updateTouchWeaponWidget();
+  }
   function bindTouch() {
     const joy = $('#joyZone'), knob = $('#joyKnob'), look = $('#touchLook');
     function updateJoy(e) {
@@ -3677,6 +3754,7 @@ const Game = (() => {
       state.touchCrouch = !state.touchCrouch;
       $('#tCrouch').classList.toggle('down', state.touchCrouch);
     });
+    bindTouchWeaponWheel();
   }
 
   function bindUI() {

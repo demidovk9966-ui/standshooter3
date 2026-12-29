@@ -1910,3 +1910,21 @@ body.low-perf .lobby.s2-lobby{background:linear-gradient(180deg,#1a0d45,#0c0726 
 .hub .hub-wallet .hw-snow{color:#cfefff;border-color:rgba(150,210,255,.35)}
 .hub .inv-grid, .hub .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 @media(max-width:760px){.events-layout{grid-template-columns:1fr}.events-side{flex-direction:row;overflow-x:auto}.events-side button{white-space:nowrap}}
+
+/* 2.18: сенсорный виджет смены оружия (свайпы) */
+.t-weapon-wheel{pointer-events:auto;touch-action:none;width:calc(86px * var(--t-scale,1));height:calc(86px * var(--t-scale,1));border-radius:24px;border:1.5px solid rgba(140,220,255,.42);background:radial-gradient(circle at 50% 45%,rgba(34,52,78,.88),rgba(9,14,24,.82));backdrop-filter:blur(6px);box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;overflow:visible;z-index:18}
+.t-weapon-wheel.down{border-color:rgba(255,190,130,.9);background:radial-gradient(circle at 50% 45%,rgba(58,72,96,.95),rgba(12,18,28,.9))}
+.t-weapon-wheel.bomb-on{border-color:rgba(255,110,120,.95);box-shadow:0 0 18px rgba(255,80,95,.38)}
+.t-weapon-wheel canvas{width:calc(58px * var(--t-scale,1));height:calc(35px * var(--t-scale,1));display:block;margin-top:2px;pointer-events:none}
+.t-weapon-wheel b{font-size:calc(8px * var(--t-scale,1));letter-spacing:.5px;color:#eaf6ff;text-transform:uppercase;margin-top:1px;white-space:nowrap;max-width:96%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.t-weapon-wheel .tww-hint{position:absolute;font-size:calc(7px * var(--t-scale,1));font-weight:800;letter-spacing:.4px;color:rgba(190,230,255,.78);text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+.t-weapon-wheel .tww-up{top:calc(-11px * var(--t-scale,1));left:50%;transform:translateX(-50%)}
+.t-weapon-wheel .tww-down{bottom:calc(-11px * var(--t-scale,1));left:50%;transform:translateX(-50%)}
+.t-weapon-wheel .tww-left{left:calc(-16px * var(--t-scale,1));top:50%;transform:translate(-50%,-50%)}
+.t-weapon-wheel .tww-right{right:calc(-22px * var(--t-scale,1));top:50%;transform:translate(50%,-50%)}
+.t-weapon-wheel.has-bomb .tww-up{color:#ffd38a}
+.t-weapon-wheel.swipe-left{animation:twwL .18s ease} .t-weapon-wheel.swipe-right{animation:twwR .18s ease}
+.t-weapon-wheel.swipe-up{animation:twwU .18s ease} .t-weapon-wheel.swipe-down{animation:twwD .18s ease}
+@keyframes twwL{50%{transform:translate(calc(-50% - 9px),-50%)}} @keyframes twwR{50%{transform:translate(calc(-50% + 9px),-50%)}}
+@keyframes twwU{50%{transform:translate(-50%,calc(-50% - 9px))}} @keyframes twwD{50%{transform:translate(-50%,calc(-50% + 9px))}}
+.touch-layout .tl-node.tl-wheel{background:rgba(40,80,110,.75);border-color:rgba(140,220,255,.75);font-size:8px;line-height:1.15;text-align:center;padding:4px}

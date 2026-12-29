@@ -201,10 +201,7 @@ function setMode(mode) {
   SAVE.mode = mode;
   if (mode === 'tsarev' && !MAPS[SAVE.map]) SAVE.map = 'sandstone';
   saveNow(); applyModeUI(); Sound.ui();
-  if (mode === 'online' && Net.status !== 'online') {
-    toast('Сервер пока не в сети — при старте попробуем подключиться ещё раз', 2600);
-    Net.waitOnline(900);
-  }
+  if (mode === 'online' && Net.status !== 'online') { Net.waitOnline(1500); }
 }
 
 function renderMaps() {
@@ -985,7 +982,7 @@ function renderSettingsHub() {
       '<section class="card settings-card"><h3><i>⇄</i>Сеть и онлайн</h3>' +
         '<div class="net-status-box" id="netSettingsBox"><i></i><span id="netSettingsText">…</span><small id="netSettingsUrl"></small></div>' +
         '<div class="field"><label for="shareServerUrl">Адрес для друзей (с вашего ПК)</label><input class="text-field" id="shareServerUrl" maxlength="200" readonly value="' + escAttr(Net.lanUrl || '') + '" placeholder="ws://192.168.0.10:8080/ws"></div>' +
-        '<div class="field"><label for="setServer">Адрес сервера (необязательно)</label><input class="text-field" id="setServer" maxlength="200" value="' + escAttr(s.serverUrl || '') + '" placeholder="ws://localhost:8080/ws или https://ваш-сервер" autocomplete="off" spellcheck="false"></div>' +
+        '<div class="field"><label>Единая сеть</label><div class="text-field" style="opacity:.85">Все игроки автоматически в одной общей сети и одном общем лобби — выбор сервера не нужен.</div></div>' +
         '<p class="hint-text">Хост нажимает «Скопировать адрес для друзей» и отправляет адрес другу. Друг вставляет его в поле выше и нажимает «Сохранить и подключиться». <b>127.0.0.1</b> работает только на самом ПК — для друга нужен адрес вида <b>ws://192.168.x.x:8080/ws</b> (один Wi‑Fi, разрешите игре доступ в сеть в брандмауэре Windows). Для игры через интернет нужен проброс порта или хостинг <b>server.js</b>.</p>' +
         '<div class="net-buttons"><button class="primary" id="netApply" type="button">Сохранить и подключиться</button><button class="secondary" id="netCopy" type="button">Скопировать адрес</button></div>' +
       '</section>' +

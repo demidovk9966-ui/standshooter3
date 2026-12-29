@@ -64,7 +64,7 @@
       </nav>
       <div class="s2-rail-foot">
         <div class="brand-mark s2-rail-logo">S3</div>
-        <div class="version">v2.17.0</div>
+        <div class="version">v2.18.0</div>
       </div>
     </aside>
 
@@ -351,6 +351,14 @@
       <button id="tReload" class="t-btn s3-touch-pos t-small" data-tctl="reload" type="button">ПЕРЕЗ.</button>
       <button id="tJump" class="t-btn s3-touch-pos t-small" data-tctl="jump" type="button">ПРЫЖОК</button>
       <button id="tCrouch" class="t-btn s3-touch-pos t-small" data-tctl="crouch" type="button">СЕСТЬ</button>
+      <div class="t-weapon-wheel s3-touch-pos" id="tWeaponWheel" data-tctl="wheel" role="button" aria-label="Смена оружия свайпом">
+        <span class="tww-hint tww-up">БОМБА</span>
+        <span class="tww-hint tww-left">НОЖ</span>
+        <span class="tww-hint tww-right">ПИСТОЛЕТ</span>
+        <span class="tww-hint tww-down">ОРУЖИЕ</span>
+        <canvas id="tWeaponIcon" width="120" height="72"></canvas>
+        <b id="tWeaponLabel">ОРУЖИЕ</b>
+      </div>
     </div>
 
     <div class="touch-layout hidden" id="touchLayout" aria-hidden="true">

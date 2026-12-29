@@ -1080,37 +1080,19 @@ const Net = (() => {
     u.pathname = p; u.hash = ''; u.search = '';
     return u.toString().replace(/\/+$/, '');
   }
-  function resolveUrl() {
-    const qs = new URLSearchParams(location.search).get('server');
-    let raw = String(qs || (SAVE.settings && SAVE.settings.serverUrl) || '').trim();
-    if (raw) {
-      const norm = normalizeServerUrl(raw);
-      if (norm) return norm;
-    }
-    if (location.protocol === 'http:' || location.protocol === 'https:') {
-      return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-    }
-    return 'ws://localhost:8080/ws';
-  }
+  function resolveUrl() { return RELAY_URL; }
   function resolveLanUrl() {
     return String(new URLSearchParams(location.search).get('lan') || '').trim();
   }
 
   /* ---------- публичный онлайн-ретранслятор (MQTT over WebSocket) для APK и GitHub Pages ---------- */
   let relay = null;
-  const RELAY_PREFIX = 'standshooter3/v2/';
-  const RELAY_URLS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
-  function isRelayMode() {
-    const qs = new URLSearchParams(location.search).get('server');
-    const raw = String(qs || (SAVE.settings && SAVE.settings.serverUrl) || '').trim();
-    if (raw) return false;
-    if (new URLSearchParams(location.search).get('relay') === '1') return true;
-    const host = location.hostname || '';
-    if (location.protocol === 'capacitor:' || location.protocol === 'file:') return true;
-    if (/\.github\.io$/i.test(host)) return true;
-    if (location.protocol === 'https:' && (host === 'localhost' || host === '127.0.0.1')) return true;
-    return false;
-  }
+  const RELAY_PREFIX = 'standshooter3/v3/';
+  const RELAY_URL = 'wss://broker.emqx.io:8084/mqtt';
+  const RELAY_URLS = [RELAY_URL];
+  const GLOBAL_ROOM_ID = 'global';
+  const GLOBAL_ROOM_NAME = 'ЕДИНАЯ СЕТЬ';
+  function isRelayMode() { return true; }
   function relayEnsure() {
     if (!relay) relay = { ws: null, online: false, rx: new Uint8Array(0), urlIdx: 0, id: '', clientId: 'ss3c' + Math.random().toString(36).slice(2, 10),
       peers: new Map(), lobbies: new Map(), room: null, self: null, pingTimer: null, presTimer: null, stateTimer: null, resTimer: null, roundTimer: null, mapCache: {}, pktId: 0, subbed: new Set(), pendingSubs: 0, subTimer: null, failNext: false };
@@ -1134,7 +1116,7 @@ const Net = (() => {
       r.ws.send(rPkt(0x30, body)); return true;
     } catch (e) { return false; }
   }
-  function relayRoomTopic(rid) { return RELAY_PREFIX + 'room/' + encodeURIComponent(rid); }
+  function relayRoomTopic(rid) { return RELAY_PREFIX + 'room/' + encodeURIComponent(GLOBAL_ROOM_ID); }
   function rSub(topics) {
     const r = relayEnsure();
     if (!r.online || !r.ws || r.ws.readyState !== 1) return;
@@ -1176,10 +1158,7 @@ const Net = (() => {
     const selfPres = { id: r.id, name: (r.self && r.self.name) || SAVE.name || 'Игрок', clan: (r.self && r.self.clan) || SAVE.clan.tag || '',
       level: (r.self && r.self.level) || 1, skin: (r.self && r.self.skin) || SAVE.equipped || 'ash', ts: now,
       status: r.room ? 'playing' : 'online', map: r.room ? r.room.mapId : (SAVE.map || 'core') };
-    if (r.room && r.room.custom) {
-      selfPres.lobbyId = r.room.id; selfPres.lobbyName = r.room.name || 'Лобби'; selfPres.lobbyMode = r.room.mode || 'custom';
-      selfPres.lobbyMax = r.room.maxPlayers || 6; selfPres.lobbyTarget = r.room.target || 20;
-    }
+    if (r.room && r.room.id === GLOBAL_ROOM_ID) { selfPres.global = true; selfPres.globalMap = r.room.mapId; }
     list.push(selfPres);
     const counts = { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0 , sandstone4: 0 , dust: 0 };
     const lobMap = new Map();
@@ -1199,17 +1178,14 @@ const Net = (() => {
       old.count++; lobMap.set(selfPres.lobbyId, old);
     }
     for (const l of lobMap.values()) l.full = l.count >= l.maxPlayers;
-    online = list.length; players = list; rooms = counts; lobbies = Array.from(lobMap.values());
+    online = list.length; players = list; rooms = counts; lobbies = [];
   }
   function relayPublishPresence() {
     const r = relayEnsure(); if (!r.online) return;
     const selfPres = { t: 'pres', id: r.id, name: (r.self && r.self.name) || SAVE.name || 'Игрок', clan: (r.self && r.self.clan) || SAVE.clan.tag || '',
       level: (r.self && r.self.level) || 1, skin: (r.self && r.self.skin) || SAVE.equipped || 'ash', ts: Date.now(),
       status: r.room ? 'playing' : 'online', map: r.room ? r.room.mapId : (SAVE.map || 'core') };
-    if (r.room && r.room.custom) {
-      selfPres.lobbyId = r.room.id; selfPres.lobbyName = r.room.name || 'Лобби'; selfPres.lobbyMode = r.room.mode || 'custom';
-      selfPres.lobbyMax = r.room.maxPlayers || 6; selfPres.lobbyTarget = r.room.target || 20;
-    }
+    if (r.room && r.room.id === GLOBAL_ROOM_ID) { selfPres.global = true; selfPres.globalMap = r.room.mapId; }
     relayPublish(RELAY_PREFIX + 'presence', selfPres);
     relayRebuildPresence(); emitUi('presence'); emitUi('lobbies');
   }
@@ -1218,7 +1194,7 @@ const Net = (() => {
     const now = performance.now();
     if (!force && now - (r.lastState || 0) < 80) return;
     r.lastState = now;
-    relayPublish(relayRoomTopic(r.room.id), { t: 'state', id: r.id, roomId: r.room.id, p: relayPublic(r.self) });
+    relayPublish(relayRoomTopic(GLOBAL_ROOM_ID), { t: 'state', id: r.id, roomId: GLOBAL_ROOM_ID, map: r.room.mapId, global: true, p: relayPublic(r.self) });
   }
   function relayStopTimers() {
     const r = relayEnsure();
@@ -1241,7 +1217,7 @@ const Net = (() => {
     r.peers = new Map(); r.lobbies = new Map(); r.room = null;
     friendIds = (SAVE.relayFriends || []).map(String).filter(x => /^\d{8}$/.test(x));
     friendProfiles = (SAVE.relayFriendProfiles || []).filter(x => x && /^\d{8}$/.test(String(x.id || ''))).map(x => Object.assign({}, x));
-    rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid]);
+    rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid, relayRoomTopic(GLOBAL_ROOM_ID)]);
     handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0, sandstone4: 0, dust: 0 }, players: [], lobbies: [],
       account: { id: sid, token: 'relay', friends: friendIds.slice(), friendProfiles: friendProfiles.slice() } });
     relayPublishPresence();
@@ -1314,7 +1290,7 @@ const Net = (() => {
     }
     if (topic === RELAY_PREFIX + 'presence' && m.t === 'pres') {
       r.peers.set(m.id, { id: m.id, name: m.name || 'Игрок', clan: m.clan || '', level: m.level || 1, skin: m.skin || 'ash', ts: m.ts || Date.now(),
-        status: m.status || 'online', map: m.map || 'core', lobbyId: m.lobbyId || null, lobbyName: m.lobbyName || '', lobbyMode: m.lobbyMode || '', lobbyMax: m.lobbyMax || 6, lobbyTarget: m.lobbyTarget || 20 });
+        status: m.status || 'online', map: m.map || 'core', globalMap: MAPS[m.globalMap] ? m.globalMap : null, lobbyId: m.lobbyId || null, lobbyName: m.lobbyName || '', lobbyMode: m.lobbyMode || '', lobbyMax: m.lobbyMax ||6, lobbyTarget: m.lobbyTarget || 20 });
       relayRebuildPresence(); emitUi('presence'); emitUi('lobbies');
       return;
     }
@@ -1467,47 +1443,46 @@ const Net = (() => {
     if (r.online) relayPublishPresence();
   }
   function relayJoinRoom(info) {
+    info = info || {};
     const r = relayEnsure(); if (status !== 'online') return Promise.reject(new Error('offline'));
-    relayLeaveRoom();
-    const mapId = MAPS[info.map] ? info.map : 'core';
+    const wanted = MAPS[info.map] ? info.map : (MAPS[SAVE.map] ? SAVE.map : 'core');
+    let mapId = wanted;
+    if (r.room && r.room.id === GLOBAL_ROOM_ID && MAPS[r.room.mapId]) mapId = r.room.mapId;
+    else {
+      let best = null, bestTs = 0;
+      for (const p of r.peers.values()) {
+        if (p && p.globalMap && MAPS[p.globalMap] && (p.ts || 0) >= bestTs) { best = p.globalMap; bestTs = p.ts || 0; }
+      }
+      if (best) mapId = best;
+    }
+    if (r.resTimer) { clearTimeout(r.resTimer); r.resTimer = null; }
+    if (r.roundTimer) { clearTimeout(r.roundTimer); r.roundTimer = null; }
     const map = relayMap(mapId);
     const sp = map.spawns[Math.floor(Math.random() * map.spawns.length)] || { x: 0, z: 0, yaw: 0 };
-    r.self.room = info.roomId || mapId; r.self.x = sp.x; r.self.z = sp.z; r.self.yaw = sp.yaw || 0; r.self.pitch = 0;
-    r.self.hp = 100; r.self.alive = true; r.self.kills = 0; r.self.deaths = 0; r.self.score = 0; r.self.room = info.roomId || mapId;
-    r.room = { id: info.roomId || mapId, mapId, custom: !!info.custom, mode: info.mode || 'ffa', name: info.name || '', maxPlayers: info.maxPlayers || 12, target: info.target || 20, hostId: r.id, players: new Map(), ended: false };
+    const prev = r.room && r.room.id === GLOBAL_ROOM_ID ? Array.from(r.room.players.values()).filter(p => p && p.id !== r.id) : [];
+    r.self.room = GLOBAL_ROOM_ID; r.self.x = sp.x; r.self.z = sp.z; r.self.yaw = sp.yaw || 0; r.self.pitch = 0;
+    r.self.hp = 100; r.self.alive = true; r.self.kills = 0; r.self.deaths = 0; r.self.score = 0;
+    r.room = { id: GLOBAL_ROOM_ID, mapId, custom: false, mode: 'ffa', name: GLOBAL_ROOM_NAME, maxPlayers: 64, target: 20, hostId: r.id, players: new Map(), ended: false, global: true };
     r.room.players.set(r.id, r.self);
-    rSub(relayRoomTopic(r.room.id));
-    relayPublish(relayRoomTopic(r.room.id), { t: 'join', from: r.id, id: r.id, roomId: r.room.id, map: mapId, custom: r.room.custom, mode: r.room.mode, maxPlayers: r.room.maxPlayers, target: r.room.target, name: r.room.name, player: relayPublic(r.self) });
+    for (const p of prev) r.room.players.set(p.id, Object.assign({}, p));
+    rSub(relayRoomTopic(GLOBAL_ROOM_ID));
+    relayPublish(relayRoomTopic(GLOBAL_ROOM_ID), { t: 'join', from: r.id, id: r.id, roomId: GLOBAL_ROOM_ID, map: mapId, mode: 'ffa', maxPlayers: 64, target: 20, name: GLOBAL_ROOM_NAME, player: relayPublic(r.self) });
     relayPublishState(true); relayPublishPresence();
-    const joined = { t: 'joined', map: mapId, you: relayPublic(r.self), players: [], target: r.room.target, maxPlayers: r.room.maxPlayers };
-    if (r.room.custom) joined.lobby = { id: r.room.id, name: r.room.name, map: mapId, mode: r.room.mode, hostId: r.id, hostName: r.self.name, count: 1, maxPlayers: r.room.maxPlayers, target: r.room.target };
-    return new Promise(resolve => setTimeout(() => resolve(joined), 350));
+    const others = prev.map(p => relayPublic(p));
+    const joined = { t: 'joined', map: mapId, you: relayPublic(r.self), players: others, target: 20, maxPlayers: 64,
+      lobby: { id: GLOBAL_ROOM_ID, name: GLOBAL_ROOM_NAME, map: mapId, mode: 'ffa', hostId: r.id, hostName: r.self.name, count: others.length + 1, maxPlayers: 64, target: 20 } };
+    return new Promise(resolve => setTimeout(() => resolve(joined), 80));
   }
-  function relayJoinMap(mapId) { return relayJoinRoom({ map: mapId, roomId: null, custom: false, target: 20, maxPlayers: 12 }); }
-  function relayCreateLobby(opts) {
-    opts = opts || {};
-    const id = 'L' + Math.random().toString(36).slice(2, 8).toUpperCase();
-    const map = MAPS[opts.map] ? opts.map : 'core';
-    const mode = ['duel', 'custom', 'ffa', 'allies', 'tsarev'].includes(opts.mode) ? opts.mode : 'custom';
-    const maxPlayers = +opts.maxPlayers > 0 ? Math.min(12, Math.max(2, +opts.maxPlayers)) : (mode === 'duel' || mode === 'allies' ? 2 : (mode === 'tsarev' ? 10 : 6));
-    return relayJoinRoom({ map, roomId: id, custom: true, mode, maxPlayers, target: mode === 'duel' ? 10 : 20, name: String(opts.name || 'Лобби').slice(0, 20) });
-  }
-  function relayJoinLobby(roomId) {
-    const rid = String(roomId || '');
-    const r = relayEnsure();
-    let known = r.lobbies.get(rid) || (r.room && r.room.id === rid ? r.room : null);
-    if (!known) for (const p of r.peers.values()) if (p.lobbyId === rid) known = p;
-    if (!known) return Promise.reject(new Error('room_not_found'));
-    return relayJoinRoom({ map: known.map || SAVE.map || 'core', roomId: rid, custom: true, mode: known.mode || known.lobbyMode || 'custom',
-      maxPlayers: known.maxPlayers || known.lobbyMax || 6, target: known.target || known.lobbyTarget || 20, name: known.lobbyName || known.name || 'Лобби' });
-  }
+  function relayJoinMap(mapId) { return relayJoinRoom({ map: mapId }); }
+  function relayCreateLobby(opts) { opts = opts || {}; return relayJoinRoom({ map: opts.map || SAVE.map }); }
+  function relayJoinLobby() { return relayJoinRoom({ map: SAVE.map }); }
   function connectRelay() {
     const r = relayEnsure();
     if (r.ws && (r.ws.readyState === 0 || r.ws.readyState === 1)) return;
     relayPrepareArrays();
-    const url = RELAY_URLS[r.urlIdx % RELAY_URLS.length];
+    const url = RELAY_URL;
     let sock;
-    try { sock = new WebSocket(url, 'mqtt'); } catch (e) { r.urlIdx++; scheduleRelayReconnect(); return; }
+    try { sock = new WebSocket(url, 'mqtt'); } catch (e) { scheduleRelayReconnect(); return; }
     r.ws = sock; try { sock.binaryType = 'arraybuffer'; } catch (e) {}
     setStatus('connecting');
     sock.onopen = () => {
@@ -1530,7 +1505,7 @@ const Net = (() => {
       rejectPending('disconnect'); setStatus('offline');
       if (wasOnline && handler) { try { handler({ t: '_disconnect' }); } catch (e) {} }
       if (r.subTimer) { clearTimeout(r.subTimer); r.subTimer = null; }
-      if (shouldRun) { if (r.failNext) { r.failNext = false; r.urlIdx++; } else if (wasOnline) r.urlIdx = 0; else r.urlIdx++; scheduleRelayReconnect(); }
+      if (shouldRun) { r.failNext = false; scheduleRelayReconnect(); }
     };
     setTimeout(() => { if (r.ws === sock && !r.online) { try { sock.close(); } catch (e) {} } }, 7500);
   }
