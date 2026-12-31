@@ -10,7 +10,7 @@ const fs = require('fs');
 const ROOT = path.join(__dirname, '..');
 const OUT = process.env.SS3_OUT ? path.resolve(process.env.SS3_OUT) : path.join(ROOT, 'dist');
 const APP_NAME = 'StandShooter3';
-const APP_VERSION = '2.18.1';
+const APP_VERSION = '2.20.0';
 
 async function main() {
   const iconPath = path.join(ROOT, 'resources', 'icon.ico');

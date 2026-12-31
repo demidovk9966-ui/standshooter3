@@ -256,7 +256,7 @@ function drawHero3D(r, x, y, z, yaw, opts) {
   const wz = z + (sn * wpLocal[0] + cs * wpLocal[2]) * sc;
   if (!holdGun) {
     const k = KNIVES[opts.knife] || KNIVES.kitchen_steel;
-    drawKnife3D(r, wx, wy, wz, -yaw, k, 0, opts.anim || walkPhase || 0, 1.0 * sc);
+    drawKnife3D(r, wx, wy, wz, -yaw, k, opts.knifeSwing || 0, opts.anim || walkPhase || 0, 1.0 * sc);
   } else {
     const wd = WEAPONS[wid];
     const mk = weaponModelKey(wid === 'pistol' ? 'pistol' : wid);
@@ -279,11 +279,11 @@ function drawKnife3D(r, x, y, z, yaw, knife, swing, spin, scale) {
   const pal = knifePalette(k);
   const sw = swing || 0, sc = scale || 1;
   if (k.type === 'butterfly') {
-    // В покое бабочка открыта в руке; при осмотре/ударе рукояти складываются и нож делает оборот.
-    const idle = spin ? Math.sin(spin * 1.3) * 0.035 : 0;
-    const splay = 0.12 + idle + sw * 0.5;
-    return drawModel(r, key, x, y, z, 0.32, yaw, 0, sc * 1.05, {
-      palette: pal, hands: false, spinZ: sw * 2.6,
+    // Бабочка в руке раскрыта; удар — обычный взмах без раскрытия рукоятей и без вертушки.
+    const idle = spin ? Math.sin(spin * 1.3) * 0.02 : 0;
+    const splay = 0.24 + idle;
+    return drawModel(r, key, x, y, z, 0.32 - sw * 0.65, yaw, 0.05, sc * 1.05, {
+      palette: pal, hands: false,
       parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }
     });
   }
@@ -608,14 +608,25 @@ const Game = (() => {
     return best ? { id: pref.id || 'A', x: best.x, z: best.z } : { id: pref.id || 'A', x: pref.x, z: pref.z };
   }
 
-  function buildFlowField(map, tx, tz) {
-    const size = map.size, cell = 1.0, n = Math.ceil(size * 2 / cell), origin = -size;
+  function buildFlowField(map, tx, tz, cellOpt) {
+    const size = map.size, cell = cellOpt || 1.0, n = Math.ceil(size * 2 / cell), origin = -size;
     const dist = new Float32Array(n * n).fill(Infinity);
     const walk = new Uint8Array(n * n);
+    const isMaze = !!(map.meta && map.meta.id === 'maze');
+    const limMap = size - 1.5;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const x = origin + (i + 0.5) * cell, z = origin + (j + 0.5) * cell;
-        if (validSpot(map, x, z, 0.55)) walk[j * n + i] = 1;
+        if (Math.abs(x) > limMap || Math.abs(z) > limMap) continue;
+        let ok = true;
+        if (isMaze) {
+          for (let bi = 0; bi < map.boxes.length; bi++) {
+            const b = map.boxes[bi];
+            if (b.dead) continue;
+            if (Math.abs(x - b.x) < b.w / 2 + 0.72 && Math.abs(z - b.z) < b.d / 2 + 0.72) { ok = false; break; }
+          }
+        } else ok = validSpot(map, x, z, 0.55);
+        if (ok) walk[j * n + i] = 1;
       }
     }
     let si = -1, sj = -1, bd = Infinity;
@@ -875,9 +886,14 @@ const Game = (() => {
       const st = mm.start || { x: -90, z: 90 };
       state.escapeExit = mm.exit || { x: 90, z: -90 };
       p.pos.x = st.x; p.pos.z = st.z; p.yaw = 0;
-      const boss = state.bots[0] || makeBot(0, 't', st.x + 4, st.z - 4, st.x, st.z, 0);
-      boss.x = st.x + 5; boss.z = st.z - 5; boss.hp = boss.maxHp = 500; boss.speed = (boss.speed || 2.4) * 1.15; boss.boss = true; boss.team = 't';
+      const boss = makeBot(0, 't', st.x + 2.6, st.z - 2.6, st.x, st.z, 0);
+      if (!validSpot(map, boss.x, boss.z, 0.55)) { boss.x = st.x; boss.z = st.z; }
+      boss.name = 'СНЕГУРОЧКА'; boss.skin = 'snegurochka'; boss.weapon = 'knife'; boss.knife = 'm9_steel';
+      boss.hp = boss.maxHp = 500; boss.speed = 4.65; boss.boss = true; boss.chase = true; boss.team = 't';
+      boss.attackCd = 0; boss.knifeSwing = 0; boss.crouch = false; boss.armor = 0; boss.bought = 'нож M9';
       state.bots = [boss];
+      state.escapeFlow = null; state.escapeFlowT = 0;
+      state.exitFlow = buildFlowField(map, state.escapeExit.x, state.escapeExit.z, 2.0);
     }
     state.flowField = null;
     if (state.mode === 'bomb') {
@@ -894,7 +910,7 @@ const Game = (() => {
     else if (state.mode === 'allies') sub = 'Союзники 2×2 · калибровка · до ' + WINS_NEEDED + ' побед';
     else if (state.mode === 'tsarev') sub = 'Царёвы 5×5 · калибровка · до ' + WINS_NEEDED + ' побед';
     else if (state.mode === 'duel') sub = 'Дуэль 1×1 · калибровка · до ' + WINS_NEEDED + ' побед';
-    else if (state.mode === 'escape') sub = 'ПОБЕГ ОТ СНЕГУРОЧКИ · найдите выход из лабиринта';
+    else if (state.mode === 'escape') sub = 'ПОБЕГ ОТ СНЕГУРОЧКИ · бегите к зелёному выходу, она гонится с ножом';
     else sub = 'уничтожьте противников · ' + WINS_NEEDED + ' побед';
     showRoundToast('РАУНД ' + state.round, sub, 2200);
     Sound.roundStart();
@@ -1456,6 +1472,11 @@ const Game = (() => {
   function damageBot(b, dmg, head, byPlayer) {
     if (!b || !b.alive) return;
     if (state.mode !== 'online' && state.phase !== 'fight') return;
+    if (b.boss) {
+      b.hitFlash = 0.16;
+      if (byPlayer) { state.hitMarker = 0.1; addPopup([b.x, 2.05, b.z], 'БЕГИТЕ!', 'dmg'); }
+      return;
+    }
     b.hp -= dmg; b.hitFlash = 0.2;
     addPopup([b.x, 2.0, b.z], '-' + Math.round(dmg) + (head ? ' ХЕДШОТ' : ''), head ? 'head' : 'dmg');
     if (b.hp <= 0) {
@@ -1505,6 +1526,7 @@ const Game = (() => {
     state.spectateIndex = 0; state.spectating = null;
     const allies = state.bots.filter(b => b.team === state.team && b.alive);
     if (allies.length) showRoundToast('ВЫ УСТРАНЕНЫ', 'НАБЛЮДЕНИЕ · СТРЕЛКИ ← →', 2000);
+    if (state.mode === 'escape') endRound('t', 'СНЕГУРОЧКА ПОЙМАЛА ВАС!');
   }
 
   /* ---------- бомба и раунды ---------- */
@@ -2056,6 +2078,47 @@ const Game = (() => {
       if (!b.alive) { b.deadT += dt; continue; }
       const prevBX = b.x, prevBZ = b.z;
       b.hitFlash = Math.max(0, b.hitFlash - dt);
+      if (state.mode === 'escape' && b.boss) {
+        b.planting = false; b.crouch = false;
+        if (b.knifeSwing > 0) b.knifeSwing = Math.max(0, b.knifeSwing - dt);
+        if (b.attackCd > 0) b.attackCd = Math.max(0, b.attackCd - dt);
+        const dxp = p.pos.x - b.x, dzp = p.pos.z - b.z;
+        const distP = Math.hypot(dxp, dzp) || 0.001;
+        let mvx = dxp / distP, mvz = dzp / distP;
+        let seesP = false;
+        if (state.map) {
+          const eyeB = [b.x, 1.35, b.z], eyeP = [p.pos.x, 1.25, p.pos.z];
+          const ldx = eyeP[0] - eyeB[0], ldy = eyeP[1] - eyeB[1], ldz = eyeP[2] - eyeB[2];
+          const ldl = Math.hypot(ldx, ldy, ldz) || 1;
+          const lmax = Math.min(ldl, 20);
+          const hitW = rayWorld(state.map, eyeB, [ldx / ldl, ldy / ldl, ldz / ldl], lmax);
+          seesP = hitW >= lmax - 0.35;
+        }
+        if (!seesP || distP > 24) {
+          const nowT = performance.now();
+          if (!state.escapeFlow || nowT - (state.escapeFlowT || 0) > 700) {
+            state.escapeFlow = buildFlowField(state.map, p.pos.x, p.pos.z, 2.0);
+            state.escapeFlowT = nowT;
+          }
+          const fd = flowDir(state.escapeFlow, b.x, b.z);
+          if (fd) { mvx = fd.x; mvz = fd.z; }
+        }
+        const spBoss = b.speed || 4.65;
+        b.x += mvx * spBoss * dt; b.z += mvz * spBoss * dt;
+        resolveMove(state.map.boxes, b, 0.48);
+        const limB = state.map.size - 1.5;
+        b.x = clamp(b.x, -limB, limB); b.z = clamp(b.z, -limB, limB);
+        b.yaw = Math.atan2(dxp, -dzp);
+        const movedB = Math.hypot(b.x - prevBX, b.z - prevBZ);
+        b.walk = (b.walk || 0) + movedB * 2.8;
+        b.moving = movedB > dt * 0.35;
+        if (fight && !state.dead && distP < 1.9 && b.attackCd <= 0) {
+          b.attackCd = 1.0; b.knifeSwing = 0.32;
+          hurtPlayer(34);
+          if (state.over || state.dead || state.phase !== 'fight') return;
+        }
+        continue;
+      }
       b.planting = false;
       b.jumpCd = Math.max(0, (b.jumpCd || 0) - dt);
       b.crouchT = Math.max(0, (b.crouchT || 0) - dt);
@@ -2510,37 +2573,22 @@ const Game = (() => {
       const drop = dip + Math.abs(bobY) * 0.3;
       const key = knifeModelKey(k);
       if (k.type === 'butterfly') {
-        // Бабочка: в покое открыта, при осмотре рукояти складываются, нож делает два оборота вокруг пальца и раскрывается.
-        const it = t * 0.001;
-        let px = 0.205 + bobX - sw * 0.12 - insP * 0.03;
-        let py = -0.205 + bobY - dip * 0.7 + sw * 0.06 + Math.sin(it * 1.6) * 0.005 + insP * 0.08;
-        let pz = -0.47 - sw * 0.09 + insP * 0.03;
-        let rx = 1.04 + Math.sin(it * 1.25) * 0.03 + sw * 0.35 + insP * 0.12;
-        let ry = 0.16 + Math.sin(it * 0.9) * 0.045 - sw * 0.18 + insP * 0.35;
-        let rz = -0.34 + Math.sin(it * 1.05) * 0.035 + sw * 0.20 - insP * 0.15;
-        let splay = 0.11 + Math.sin(it * 2.1) * 0.010 + sw * 0.45;
-        let spinX = Math.sin(it * 1.4) * 0.025 + sw * 2.2, spinY = 0, spinZ = 0, scaleK = 1.12;
-        if (insp > 0) {
-          const u = insp;
-          const fold = u < 0.16 ? u / 0.16 : 1;
-          const openAgain = u > 0.84 ? (u - 0.84) / 0.16 : 0;
-          const spinT = u < 0.16 ? 0 : (u < 0.84 ? (u - 0.16) / 0.68 : 1);
-          const spinAng = spinT * Math.PI * 4;
-          const arc = Math.sin(spinT * Math.PI);
-          splay = 0.11 * (1 - Math.min(1, fold)) + 0.018 + openAgain * 0.092;
-          spinX = spinAng;
-          spinY = Math.sin(spinT * Math.PI * 2) * 0.18;
-          spinZ = 0;
-          // вращение вокруг оси, перпендикулярной плоскости клинка: нож описывает дугу вокруг кисти, а не крутится внутри кулака
-          px += Math.cos(spinAng * 0.5) * 0.025 - 0.02 * arc;
-          py += 0.115 * arc + Math.sin(spinAng * 0.5) * 0.035;
-          pz += 0.035 * arc;
-          rx += 0.10 * arc;
-          ry += 0.16 * Math.sin(u * Math.PI * 2);
-          rz += 0.12 * arc;
-        }
-        drawModel(R, key, px, py, pz, rx, ry, rz, scaleK, {
-          palette: kp, hands: true, spinZ, spinX, spinY, mirrorHands: false,
+        // Бабочка: в руке и при ударе сложена/не раскрывается и не крутится.
+        // При осмотре раскрывается и крутится раскрытой на пальце, как ёлочка.
+        const it = t * 0.001, u = insp;
+        const spinY = u > 0 ? (Math.sin(u * Math.PI) * Math.PI * 3 + u * Math.PI * 2) : 0;
+        const openIn = u > 0 ? Math.min(1, u / 0.14) : 0;
+        const openOut = u > 0.86 ? Math.max(0, (1 - u) / 0.14) : 1;
+        const openK = u > 0 ? Math.min(openIn, openOut) : 0;
+        const splay = 0.055 + 0.31 * openK + (u > 0 ? Math.sin(u * Math.PI) * 0.025 : Math.sin(it * 1.9) * 0.012);
+        const px = 0.225 + bobX - sw * 0.14 - insP * 0.03;
+        const py = -0.2 + bobY - drop + sw * 0.07 + insP * 0.11 + Math.sin(it * 1.4) * 0.005;
+        const pz = -0.46 - sw * 0.08 + insP * 0.03;
+        const rx = 0.98 - sw * 1.25 + Math.sin(it * 1.25) * 0.025 + insP * 0.25;
+        const ry = 0.19 - sw * 0.16 + insP * 0.38;
+        const rz = -0.34 + sw * 0.85 - insP * 0.15;
+        drawModel(R, key, px, py, pz, rx, ry, rz, 1.12, {
+          palette: kp, hands: true, spinX: 0, spinY, spinZ: 0, mirrorHands: false,
           parts: { handle_a: [splay, 0, 0], handle_b: [-splay, 0, 0] }, isPistol: false,
           glove: gp.glove
         });
@@ -2651,10 +2699,11 @@ const Game = (() => {
 
   function drawCharacter(r, c, skinId, flash, isRemote) {
     const wid = c.weapon || (state.mode === 'bomb' ? 'pistol' : 'rifle');
-    const knifeId = isRemote ? c.knife : SAVE.equippedKnife;
+    const knifeId = c.knife || (isRemote ? 'kitchen_steel' : SAVE.equippedKnife);
     drawHero3D(r, c.x, c.y || 0, c.z, c.yaw || 0, {
       skin: skinId, team: c.team, flash: flash, crouch: !!c.crouch, weapon: wid,
       knife: knifeId || 'kitchen_steel', wskin: isRemote ? c.wskin : null, remote: isRemote,
+      knifeSwing: c.knifeSwing > 0 ? Math.sin(clamp(1 - c.knifeSwing / 0.32, 0, 1) * Math.PI) : 0,
       stickers: isRemote ? [] : weaponStickersFor(wid), scale: 1.24, walk: c.walk || 0, moving: !!c.moving,
       glove: gloveDrawParams().glove, mirrorHands: false
     });
@@ -2672,6 +2721,87 @@ const Game = (() => {
   }
 
   /* ---------- HUD-канвас ---------- */
+  function drawEscapeMinimap(ctx, W, H, p, nowMs) {
+    const map = state.map; if (!map || !p) return;
+    const R = clamp(Math.min(W, H) * 0.105, 52, 84);
+    const cx = 16 + R, cy = 56 + R;
+    const sc = (R - 6) / (map.size + 2);
+    const toX = (x) => cx + x * sc, toY = (z) => cy + z * sc;
+    ctx.save();
+    // фон и рамка
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    const bg = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R);
+    bg.addColorStop(0, 'rgba(24,46,74,.92)'); bg.addColorStop(1, 'rgba(6,12,22,.92)');
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R - 1, 0, Math.PI * 2); ctx.clip();
+    // стены лабиринта
+    const walls = state._escapeWalls && state._escapeWalls.map === map ? state._escapeWalls.list : (() => {
+      const list = [];
+      for (const b of map.boxes) if (b.kind === 'wall' || (b.h && b.h > 1.5 && b.kind !== 'platform')) list.push(b);
+      state._escapeWalls = { map, list };
+      return list;
+    })();
+    ctx.fillStyle = 'rgba(120,180,235,.72)';
+    for (const b of walls) {
+      const w = Math.max(1, b.w * sc), d = Math.max(1, b.d * sc);
+      ctx.fillRect(toX(b.x) - w / 2, toY(b.z) - d / 2, w, d);
+    }
+    // подсказка маршрута: линия по полю от выхода к игроку
+    if (state.exitFlow) {
+      let sx = p.pos.x, sz = p.pos.z;
+      ctx.beginPath(); ctx.moveTo(toX(sx), toY(sz));
+      for (let i = 0; i < 170; i++) {
+        const fd = flowDir(state.exitFlow, sx, sz);
+        if (!fd) break;
+        sx += fd.x * 1.8; sz += fd.z * 1.8;
+        ctx.lineTo(toX(sx), toY(sz));
+        if (state.escapeExit && Math.hypot(sx - state.escapeExit.x, sz - state.escapeExit.z) < 2.2) break;
+      }
+      ctx.strokeStyle = 'rgba(120,255,170,.55)'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 3]);
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.setLineDash([]);
+    }
+    // выход
+    const ex = state.escapeExit;
+    if (ex) {
+      const exx = toX(ex.x), exy = toY(ex.z), pr = 3.2 + Math.sin(nowMs * 0.006) * 1.1;
+      ctx.fillStyle = 'rgba(80,255,150,.28)'; ctx.beginPath(); ctx.arc(exx, exy, pr + 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#54ff9a'; ctx.beginPath(); ctx.arc(exx, exy, pr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#eafff2'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    // Снегурочка
+    const boss = state.bots.find(b => b && b.boss && b.alive);
+    if (boss) {
+      const bx = toX(boss.x), by = toY(boss.z);
+      ctx.fillStyle = 'rgba(255,60,80,.26)'; ctx.beginPath(); ctx.arc(bx, by, 7 + Math.sin(nowMs * 0.009) * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff4354'; ctx.beginPath(); ctx.arc(bx, by, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.1; ctx.stroke();
+    }
+    // игрок (стрелка по направлению взгляда)
+    const px = toX(p.pos.x), py = toY(p.pos.z);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(p.yaw || 0);
+    ctx.fillStyle = '#4fd6ff'; ctx.strokeStyle = '#f2fbff'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(0, -5.2); ctx.lineTo(3.7, 4.2); ctx.lineTo(0, 2.2); ctx.lineTo(-3.7, 4.2); ctx.closePath();
+    ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.restore();
+    // рамка
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(170,225,255,.75)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, R + 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(10,20,34,.65)'; ctx.lineWidth = 2; ctx.stroke();
+    // расстояние до выхода
+    if (state.escapeExit) {
+      const dist = Math.max(0, Math.round(Math.hypot(p.pos.x - state.escapeExit.x, p.pos.z - state.escapeExit.z)));
+      ctx.font = '800 ' + Math.max(9, Math.round(R * 0.155)) + 'px Bahnschrift, Segoe UI, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(6,12,22,.8)';
+      const label = 'ВЫХОД ' + dist + ' м';
+      const tw = ctx.measureText(label).width + 12;
+      ctx.fillRect(cx - tw / 2, cy + R - 13, tw, 17);
+      ctx.fillStyle = '#9dffc4'; ctx.fillText(label, cx, cy + R - 4);
+    }
+    ctx.restore();
+  }
+
   function drawHud() {
     const W = hudCv.clientWidth, H = hudCv.clientHeight;
     if (!W || !H) return;
@@ -2685,6 +2815,7 @@ const Game = (() => {
     const p = state.player, vp = state.vpCache;
     if (!p || !vp) return;
     const snowHudT = performance.now() * 0.001;
+    if (state.mode === 'escape') drawEscapeMinimap(ctx, W, H, p, snowHudT * 1000);
     for (let i = 0; i < 38; i++) {
       const sx = ((i * 137.5 + snowHudT * (28 + (i % 5) * 11)) % W + W) % W;
       const sy = ((i * 83.3 + snowHudT * (44 + (i % 7) * 16)) % (H + 20)) - 10;
