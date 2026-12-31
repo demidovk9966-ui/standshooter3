@@ -52,7 +52,7 @@ const WEAPONS = {
   // старые id оставлены для онлайна и обратной совместимости
   rifle: { id: 'rifle', slot: 1, cat: 'rifle', side: 'both', model: 'rifle', name: 'S3-ШТУРМ AK', short: 'ШТУРМ', mag: 30, reserve: 180, damage: 32, head: 100, fireCd: 0.105, reload: 1.55, spread: 0.0042, auto: true, range: 175, speed: 220, price: 2000, knife: false },
   pistol: { id: 'pistol', slot: 2, cat: 'pistol', side: 'both', model: 'pistol', name: 'S3-ПМ ПИСТОЛЕТ', short: 'ПИСТОЛЕТ', mag: 12, reserve: 60, damage: 26, head: 85, fireCd: 0.22, reload: 1.15, spread: 0.006, auto: false, range: 110, speed: 190, price: 300, knife: false },
-  knife: { id: 'knife', slot: 3, cat: 'knife', side: 'both', model: 'knife', name: 'БОЕВОЙ НОЖ', short: 'НОЖ', mag: 0, reserve: 0, damage: 65, head: 125, fireCd: 0.42, reload: 0, spread: 0, auto: false, range: 2.6, speed: 0, price: 200, knife: true },
+  knife: { id: 'knife', slot: 3, cat: 'knife', side: 'both', model: 'knife', name: 'БОЕВОЙ НОЖ', short: 'НОЖ', mag: 0, reserve: 0, damage: 125, head: 200, fireCd: 0.42, reload: 0, spread: 0, auto: false, range: 2.9, speed: 0, price: 200, knife: true },
   // пистолеты
   usp: { id: 'usp', slot: 2, cat: 'pistol', side: 'ct', model: 'usp', handsKey: 'pistol', name: 'USP-S «Юспик»', short: 'USP-S', mag: 12, reserve: 48, damage: 34, head: 92, fireCd: 0.20, reload: 1.35, spread: 0.0048, auto: false, range: 125, speed: 215, price: 200, knife: false, viewScale: 1.05 },
   glock: { id: 'glock', slot: 2, cat: 'pistol', side: 't', model: 'glock', handsKey: 'pistol', name: 'Glock-18', short: 'ГЛОК', mag: 20, reserve: 80, damage: 26, head: 78, fireCd: 0.17, reload: 1.25, spread: 0.0058, auto: false, range: 115, speed: 205, price: 200, knife: false, viewScale: 1.05 },
@@ -1095,7 +1095,7 @@ const Net = (() => {
   function isRelayMode() { return true; }
   function relayEnsure() {
     if (!relay) relay = { ws: null, online: false, rx: new Uint8Array(0), urlIdx: 0, id: '', clientId: 'ss3c' + Math.random().toString(36).slice(2, 10),
-      peers: new Map(), lobbies: new Map(), room: null, self: null, pingTimer: null, presTimer: null, stateTimer: null, resTimer: null, roundTimer: null, mapCache: {}, pktId: 0, subbed: new Set(), pendingSubs: 0, subTimer: null, failNext: false };
+      peers: new Map(), lobbies: new Map(), room: null, self: null, pingTimer: null, latTimer: null, ping: 0, pingTs: 0, presTimer: null, stateTimer: null, resTimer: null, roundTimer: null, mapCache: {}, pktId: 0, subbed: new Set(), pendingSubs: 0, subTimer: null, failNext: false };
     return relay;
   }
   function rUtf8(s) { return new TextEncoder().encode(String(s)); }
@@ -1141,7 +1141,9 @@ const Net = (() => {
     return r.mapCache[id];
   }
   function relayPublic(p) {
-    return { id: p.id, name: p.name, clan: p.clan || '', level: p.level || 1, skin: p.skin || 'ash', status: p.room ? 'playing' : 'online', map: p.room || SAVE.map || 'core',
+    const r = relayEnsure();
+    const ping = p && p.ping != null && +p.ping > 0 ? Math.round(+p.ping) : ((p && p.id === r.id) ? Math.round(r.ping || 0) : 0);
+    return { id: p.id, name: p.name, clan: p.clan || '', level: p.level || 1, skin: p.skin || 'ash', status: p.room ? 'playing' : 'online', map: p.room || SAVE.map || 'core', ping,
       x: +p.x || 0, y: +p.y || 0, z: +p.z || 0, yaw: +p.yaw || 0, pitch: +p.pitch || 0, hp: p.hp == null ? 100 : p.hp, alive: p.alive !== false,
       kills: p.kills || 0, deaths: p.deaths || 0, score: p.score || 0, crouch: !!p.crouch,
       weapon: p.weapon || 'rifle', knife: p.knife || 'kitchen_steel', wskin: p.wskin || 'factory' };
@@ -1156,7 +1158,7 @@ const Net = (() => {
   function relayRebuildPresence() {
     const r = relayEnsure(), now = Date.now(), list = [];
     const selfPres = { id: r.id, name: (r.self && r.self.name) || SAVE.name || 'Игрок', clan: (r.self && r.self.clan) || SAVE.clan.tag || '',
-      level: (r.self && r.self.level) || 1, skin: (r.self && r.self.skin) || SAVE.equipped || 'ash', ts: now,
+      level: (r.self && r.self.level) || 1, skin: (r.self && r.self.skin) || SAVE.equipped || 'ash', ts: now, ping: Math.round(r.ping || 0),
       status: r.room ? 'playing' : 'online', map: r.room ? r.room.mapId : (SAVE.map || 'core') };
     if (r.room && r.room.id === GLOBAL_ROOM_ID) { selfPres.global = true; selfPres.globalMap = r.room.mapId; }
     list.push(selfPres);
@@ -1183,7 +1185,7 @@ const Net = (() => {
   function relayPublishPresence() {
     const r = relayEnsure(); if (!r.online) return;
     const selfPres = { t: 'pres', id: r.id, name: (r.self && r.self.name) || SAVE.name || 'Игрок', clan: (r.self && r.self.clan) || SAVE.clan.tag || '',
-      level: (r.self && r.self.level) || 1, skin: (r.self && r.self.skin) || SAVE.equipped || 'ash', ts: Date.now(),
+      level: (r.self && r.self.level) || 1, skin: (r.self && r.self.skin) || SAVE.equipped || 'ash', ts: Date.now(), ping: Math.round(r.ping || 0),
       status: r.room ? 'playing' : 'online', map: r.room ? r.room.mapId : (SAVE.map || 'core') };
     if (r.room && r.room.id === GLOBAL_ROOM_ID) { selfPres.global = true; selfPres.globalMap = r.room.mapId; }
     relayPublish(RELAY_PREFIX + 'presence', selfPres);
@@ -1198,8 +1200,8 @@ const Net = (() => {
   }
   function relayStopTimers() {
     const r = relayEnsure();
-    clearInterval(r.pingTimer); clearInterval(r.presTimer); clearInterval(r.stateTimer);
-    r.pingTimer = r.presTimer = r.stateTimer = null;
+    clearInterval(r.pingTimer); clearInterval(r.latTimer); clearInterval(r.presTimer); clearInterval(r.stateTimer);
+    r.pingTimer = r.latTimer = r.presTimer = r.stateTimer = null;
     clearTimeout(r.resTimer); clearTimeout(r.roundTimer); r.resTimer = r.roundTimer = null;
   }
   function relayPrepareArrays() {
@@ -1217,7 +1219,7 @@ const Net = (() => {
     r.peers = new Map(); r.lobbies = new Map(); r.room = null;
     friendIds = (SAVE.relayFriends || []).map(String).filter(x => /^\d{8}$/.test(x));
     friendProfiles = (SAVE.relayFriendProfiles || []).filter(x => x && /^\d{8}$/.test(String(x.id || ''))).map(x => Object.assign({}, x));
-    rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid, relayRoomTopic(GLOBAL_ROOM_ID)]);
+    rSub([RELAY_PREFIX + 'presence', RELAY_PREFIX + 'chat', RELAY_PREFIX + 'friend/' + sid, RELAY_PREFIX + 'ping', relayRoomTopic(GLOBAL_ROOM_ID)]);
     handleMessage({ t: 'welcome', id: sid, online: 1, rooms: { core: 0, port: 0, dunes: 0, sakura: 0, sandstone: 0, mirage: 0, bazar: 0, depot: 0, fortress: 0, sandstone4: 0, dust: 0 }, players: [], lobbies: [],
       account: { id: sid, token: 'relay', friends: friendIds.slice(), friendProfiles: friendProfiles.slice() } });
     relayPublishPresence();
@@ -1225,6 +1227,9 @@ const Net = (() => {
     r.presTimer = setInterval(() => relayPublishPresence(), 2200);
     r.stateTimer = setInterval(() => { if (r.room) relayPublishState(false); relayRebuildPresence(); }, 100);
     r.pingTimer = setInterval(() => { try { if (r.ws && r.ws.readyState === 1) r.ws.send(new Uint8Array([0xC0, 0])); } catch (e) {} }, 25000);
+    const sendPing = () => { r.pingTs = Date.now(); relayPublish(RELAY_PREFIX + 'ping', { t: 'ping', from: r.id, ts: r.pingTs }); };
+    r.latTimer = setInterval(sendPing, 1500);
+    sendPing();
   }
   function relayOnBytes(buf) {
     const r = relayEnsure();
@@ -1275,6 +1280,16 @@ const Net = (() => {
   }
   function relayOnMessage(topic, m) {
     const r = relayEnsure(); if (!m || typeof m !== 'object') return;
+    if (topic === RELAY_PREFIX + 'ping') {
+      const nowP = Date.now();
+      if (m.t === 'ping') {
+        if (m.from === r.id) { if (r.pingTs && m.ts === r.pingTs) r.ping = Math.max(1, Math.min(999, nowP - (+m.ts || nowP))); }
+        else if (m.from) relayPublish(RELAY_PREFIX + 'ping', { t: 'pong', from: r.id, to: m.from, ts: m.ts });
+      } else if (m.t === 'pong' && m.to === r.id) {
+        r.ping = Math.max(1, Math.min(999, nowP - (+m.ts || nowP)));
+      }
+      return;
+    }
     const sender = m.from || m.id || '';
     if (sender && sender === r.id) return;
     if (r.id && topic === RELAY_PREFIX + 'friend/' + r.id && m.t === 'friend_req') {
@@ -1285,11 +1300,11 @@ const Net = (() => {
       return;
     }
     if (r.id && topic === RELAY_PREFIX + 'friend/' + r.id && m.t === 'invite') {
-      emitUi('invite', { from: String(m.from || m.id || ''), fromName: m.name || 'Друг', mode: m.mode || 'ffa', map: m.map || 'core', lobbyId: m.lobbyId || '', lobbyName: m.lobbyName || 'Лобби' });
+      emitUi('invite', { from: String(m.from || m.id || ''), fromName: m.name || 'Друг', mode: m.mode || 'ffa', map: m.map || 'core', lobbyId: m.lobbyId || '', lobbyName: m.lobbyName || 'Лобби', maxPlayers: +m.maxPlayers || 0, target: +m.target || 0 });
       return;
     }
     if (topic === RELAY_PREFIX + 'presence' && m.t === 'pres') {
-      r.peers.set(m.id, { id: m.id, name: m.name || 'Игрок', clan: m.clan || '', level: m.level || 1, skin: m.skin || 'ash', ts: m.ts || Date.now(),
+      r.peers.set(m.id, { id: m.id, name: m.name || 'Игрок', clan: m.clan || '', level: m.level || 1, skin: m.skin || 'ash', ts: m.ts || Date.now(), ping: Math.round(+m.ping || 0),
         status: m.status || 'online', map: m.map || 'core', globalMap: MAPS[m.globalMap] ? m.globalMap : null, lobbyId: m.lobbyId || null, lobbyName: m.lobbyName || '', lobbyMode: m.lobbyMode || '', lobbyMax: m.lobbyMax ||6, lobbyTarget: m.lobbyTarget || 20 });
       relayRebuildPresence(); emitUi('presence'); emitUi('lobbies');
       return;
@@ -1394,6 +1409,10 @@ const Net = (() => {
     handleMessage({ t: 'round_over', winnerId: r.id, winnerName: msg.winnerName, target: room.target || 20 });
     relayScheduleReset(room);
   }
+  function charHitboxes(c) {
+    const x = +c.x || 0, y = +c.y || 0, z = +c.z || 0, cr = !!c.crouch;
+    return { head: [x, y + (cr ? 1.55 : 1.82), z], headR: 0.28, bodyMin: [x - 0.44, y + 0.02, z - 0.44], bodyMax: [x + 0.44, y + (cr ? 1.28 : 1.54), z + 0.44] };
+  }
   function relayShoot(obj) {
     const r = relayEnsure(), room = r.room; if (!room || !r.self.alive) return;
     const map = relayMap(room.mapId);
@@ -1401,14 +1420,14 @@ const Net = (() => {
     const raw = Array.isArray(obj && obj.dir) ? obj.dir : [0, 0, -1];
     const l = Math.hypot(raw[0], raw[1], raw[2]) || 1;
     const dir = [raw[0] / l, raw[1] / l, raw[2] / l];
-    const eye = [r.self.x, (r.self.crouch ? 1.12 : 1.62), r.self.z];
+    const eye = [r.self.x, (+r.self.y || 0) + (r.self.crouch ? 1.12 : 1.62), r.self.z];
     const range = w.range || 175;
     let bestT = rayWorld(map, eye, dir, range), target = null, head = false;
     for (const q of room.players.values()) {
       if (!q || q.id === r.id || q.alive === false) continue;
-      const qx = +q.x || 0, qz = +q.z || 0;
-      const tH = raySphere(eye, dir, [qx, 1.67, qz], 0.27);
-      const tB = rayAABB(eye, dir, [qx - 0.42, 0.02, qz - 0.42], [qx + 0.42, 1.52, qz + 0.42]);
+      const hb = charHitboxes(q);
+      const tH = raySphere(eye, dir, hb.head, hb.headR);
+      const tB = rayAABB(eye, dir, hb.bodyMin, hb.bodyMax);
       let th = null, isH = false;
       if (tH != null && tH > 0.001) { th = tH; isH = true; }
       if (tB != null && tB > 0.001 && (th == null || tB < th - 0.02)) { th = tB; isH = false; }
@@ -1455,6 +1474,10 @@ const Net = (() => {
       }
       if (best) mapId = best;
     }
+    const mode = ['duel', 'allies', 'tsarev', 'custom', 'ffa'].includes(info.mode) ? info.mode : 'ffa';
+    const target = +info.target || (mode === 'duel' ? 10 : 20);
+    const maxPlayers = +info.maxPlayers > 0 ? Math.min(64, Math.max(2, +info.maxPlayers)) : (mode === 'allies' || mode === 'duel' ? 2 : (mode === 'tsarev' ? 10 : 64));
+    const roomName = String(info.name || GLOBAL_ROOM_NAME).slice(0, 24);
     if (r.resTimer) { clearTimeout(r.resTimer); r.resTimer = null; }
     if (r.roundTimer) { clearTimeout(r.roundTimer); r.roundTimer = null; }
     const map = relayMap(mapId);
@@ -1462,20 +1485,20 @@ const Net = (() => {
     const prev = r.room && r.room.id === GLOBAL_ROOM_ID ? Array.from(r.room.players.values()).filter(p => p && p.id !== r.id) : [];
     r.self.room = GLOBAL_ROOM_ID; r.self.x = sp.x; r.self.z = sp.z; r.self.yaw = sp.yaw || 0; r.self.pitch = 0;
     r.self.hp = 100; r.self.alive = true; r.self.kills = 0; r.self.deaths = 0; r.self.score = 0;
-    r.room = { id: GLOBAL_ROOM_ID, mapId, custom: false, mode: 'ffa', name: GLOBAL_ROOM_NAME, maxPlayers: 64, target: 20, hostId: r.id, players: new Map(), ended: false, global: true };
+    r.room = { id: GLOBAL_ROOM_ID, mapId, custom: false, mode, name: roomName, maxPlayers, target, hostId: r.id, players: new Map(), ended: false, global: true };
     r.room.players.set(r.id, r.self);
     for (const p of prev) r.room.players.set(p.id, Object.assign({}, p));
     rSub(relayRoomTopic(GLOBAL_ROOM_ID));
-    relayPublish(relayRoomTopic(GLOBAL_ROOM_ID), { t: 'join', from: r.id, id: r.id, roomId: GLOBAL_ROOM_ID, map: mapId, mode: 'ffa', maxPlayers: 64, target: 20, name: GLOBAL_ROOM_NAME, player: relayPublic(r.self) });
+    relayPublish(relayRoomTopic(GLOBAL_ROOM_ID), { t: 'join', from: r.id, id: r.id, roomId: GLOBAL_ROOM_ID, map: mapId, mode, maxPlayers, target, name: roomName, player: relayPublic(r.self) });
     relayPublishState(true); relayPublishPresence();
     const others = prev.map(p => relayPublic(p));
-    const joined = { t: 'joined', map: mapId, you: relayPublic(r.self), players: others, target: 20, maxPlayers: 64,
-      lobby: { id: GLOBAL_ROOM_ID, name: GLOBAL_ROOM_NAME, map: mapId, mode: 'ffa', hostId: r.id, hostName: r.self.name, count: others.length + 1, maxPlayers: 64, target: 20 } };
+    const joined = { t: 'joined', map: mapId, you: relayPublic(r.self), players: others, target, maxPlayers,
+      lobby: { id: GLOBAL_ROOM_ID, name: roomName, map: mapId, mode, hostId: r.id, hostName: r.self.name, count: others.length + 1, maxPlayers, target } };
     return new Promise(resolve => setTimeout(() => resolve(joined), 80));
   }
-  function relayJoinMap(mapId) { return relayJoinRoom({ map: mapId }); }
-  function relayCreateLobby(opts) { opts = opts || {}; return relayJoinRoom({ map: opts.map || SAVE.map }); }
-  function relayJoinLobby() { return relayJoinRoom({ map: SAVE.map }); }
+  function relayJoinMap(mapId, opts) { return relayJoinRoom(Object.assign({ map: mapId }, opts || {})); }
+  function relayCreateLobby(opts) { opts = opts || {}; return relayJoinRoom({ map: opts.map || SAVE.map, mode: opts.mode, maxPlayers: opts.maxPlayers, target: opts.target, name: opts.name }); }
+  function relayJoinLobby(roomId, opts) { opts = opts || {}; return relayJoinRoom({ map: opts.map || SAVE.map, mode: opts.mode, maxPlayers: opts.maxPlayers, target: opts.target, name: opts.name }); }
   function connectRelay() {
     const r = relayEnsure();
     if (r.ws && (r.ws.readyState === 0 || r.ws.readyState === 1)) return;
@@ -1532,6 +1555,7 @@ const Net = (() => {
         if (Number.isFinite(+obj.y)) r.self.y = +obj.y;
         if (Number.isFinite(+obj.yaw)) r.self.yaw = +obj.yaw;
         if (Number.isFinite(+obj.pitch)) r.self.pitch = +obj.pitch;
+        if (typeof obj.crouch === 'boolean') r.self.crouch = obj.crouch;
         if (typeof obj.weapon === 'string' && (WEAPONS[obj.weapon] || obj.weapon === 'knife')) r.self.weapon = obj.weapon;
         if (typeof obj.knife === 'string' && KNIVES[obj.knife]) r.self.knife = obj.knife;
         if (typeof obj.wskin === 'string' && WEAPON_SKINS[obj.wskin]) r.self.wskin = obj.wskin;
@@ -1542,7 +1566,8 @@ const Net = (() => {
       const fid = String(obj.id || '').replace(/\D/g, '');
       if (/^\d{8}$/.test(fid) && fid !== r.id) {
         relayPublish(RELAY_PREFIX + 'friend/' + fid, { t: 'invite', from: r.id, id: r.id, name: SAVE.name || 'Игрок', clan: SAVE.clan.tag || '',
-          lobbyId: String(obj.lobbyId || ''), mode: String(obj.mode || 'ffa'), map: String(obj.map || SAVE.map || 'core'), lobbyName: String(obj.name || 'Лобби').slice(0, 20) });
+          lobbyId: String(obj.lobbyId || ''), mode: String(obj.mode || 'ffa'), map: String(obj.map || SAVE.map || 'core'), lobbyName: String(obj.name || 'Лобби').slice(0, 20),
+          maxPlayers: +obj.maxPlayers || 0, target: +obj.target || 0 });
         return true;
       }
       return false;
@@ -1785,6 +1810,7 @@ const Net = (() => {
     get friends() { return friendIds.slice(); },
     get friendProfiles() { return friendProfiles.slice(); },
     get chat() { return lobbyChat; },
+    get ping() { return (relay && relay.ping) || 0; },
     get url() { return resolveUrl(); },
     get lanUrl() { return resolveLanUrl() || resolveUrl(); },
     onMessage(fn) { handler = fn; },
@@ -1793,12 +1819,12 @@ const Net = (() => {
     send,
     hello,
     refreshHello() { if (isRelayMode()) { relayPublishPresence(); return; } if (ws && ws.readyState === 1) hello(); },
-    join(mapId) {
-      if (isRelayMode()) return relayJoinMap(mapId);
-      return joinRequest({ t: 'join', map: MAPS[mapId] ? mapId : 'core' });
+    join(mapId, opts) {
+      if (isRelayMode()) return relayJoinMap(mapId, opts);
+      return joinRequest(Object.assign({ t: 'join', map: MAPS[mapId] ? mapId : 'core' }, opts || {}));
     },
-    joinLobby(roomId) {
-      if (isRelayMode()) return relayJoinLobby(roomId);
+    joinLobby(roomId, opts) {
+      if (isRelayMode()) return relayJoinLobby(roomId, opts);
       return joinRequest({ t: 'join', roomId: String(roomId || '') });
     },
     createLobby(opts) {

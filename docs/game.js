@@ -71,6 +71,10 @@ function gloveTintFor(id) {
   const c = rgb01(g.c2, '#313b4a');
   return [c[0] * 1.35 + 0.08, c[1] * 1.35 + 0.08, c[2] * 1.35 + 0.08];
 }
+function charHitboxes(c) {
+  const x = +c.x || 0, y = +c.y || 0, z = +c.z || 0, cr = !!c.crouch;
+  return { head: [x, y + (cr ? 1.55 : 1.82), z], headR: 0.28, bodyMin: [x - 0.44, y + 0.02, z - 0.44], bodyMax: [x + 0.44, y + (cr ? 1.28 : 1.54), z + 0.44] };
+}
 function drawModel(r, key, x, y, z, rx, ry, rz, scale, opts) {
   opts = opts || {};
   const data = window.SS3_MODELS && window.SS3_MODELS[key];
@@ -500,7 +504,8 @@ const Game = (() => {
       crouch: !!p.crouch, hitFlash: 0, deadT: 0,
       weapon: (p.weapon && (WEAPONS[p.weapon] || p.weapon === 'knife')) ? p.weapon : 'rifle',
       knife: (p.knife && KNIVES[p.knife]) ? p.knife : 'kitchen_steel',
-      wskin: (p.wskin && WEAPON_SKINS[p.wskin]) ? p.wskin : 'factory'
+      wskin: (p.wskin && WEAPON_SKINS[p.wskin]) ? p.wskin : 'factory',
+      ping: Math.round(+p.ping || 0)
     };
   }
 
@@ -748,7 +753,16 @@ const Game = (() => {
       $('#loadingSub').textContent = 'подключение к единой сети…';
       const ok = await Net.waitOnline(7000);
       if (ok) {
-        try { joined = await Net.join(mapId); }
+        try {
+          const jopts = {};
+          const cm = (opts.create && opts.create.mode) || opts.mode || opts.roomMode || '';
+          if (['duel', 'allies', 'tsarev', 'custom', 'ffa'].includes(cm)) jopts.mode = cm;
+          const mp = (opts.create && opts.create.maxPlayers) || opts.maxPlayers;
+          if (mp) jopts.maxPlayers = +mp;
+          if (opts.create && opts.create.name) jopts.name = opts.create.name;
+          else if (opts.name) jopts.name = opts.name;
+          joined = await Net.join(mapId, jopts);
+        }
         catch (e) { toast('Единая сеть временно недоступна — запускаю бой с ботами', 3200, 'bad'); }
       } else {
         toast('Единая сеть временно недоступна — запускаю бой с ботами', 3400, 'bad');
@@ -1113,6 +1127,7 @@ const Game = (() => {
           if (sp.weapon && (WEAPONS[sp.weapon] || sp.weapon === 'knife')) rp.weapon = sp.weapon;
           if (sp.knife && KNIVES[sp.knife]) rp.knife = sp.knife;
           if (sp.wskin && WEAPON_SKINS[sp.wskin]) rp.wskin = sp.wskin;
+          if (sp.ping != null) rp.ping = Math.round(+sp.ping || 0);
         }
         for (const id of Array.from(state.remotes.keys())) if (!seen.has(id)) state.remotes.delete(id);
         break;
@@ -1325,24 +1340,22 @@ const Game = (() => {
     for (const b of state.bots) {
       if (!b.alive || b.team === state.team) continue;
       const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z);
-      if (d > w.range + 0.35) continue;
-      const toChest = [b.x - eye[0], 1.0 - eye[1], b.z - eye[2]];
-      const dl = Math.hypot(toChest[0], toChest[1], toChest[2]) || 1;
-      const tw = rayWorld(state.map, eye, [toChest[0] / dl, toChest[1] / dl, toChest[2] / dl], dl);
-      if (tw < dl - 0.5) continue;
-      const dots = [];
-      for (const pt of [[b.x, 1.67, b.z], [b.x, 1.05, b.z]]) {
-        const v = [pt[0] - eye[0], pt[1] - eye[1], pt[2] - eye[2]];
-        const vl = Math.hypot(v[0], v[1], v[2]) || 1;
-        dots.push((v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / vl);
-      }
-      if (Math.max(dots[0], dots[1]) < 0.55) continue;
-      const head = dots[0] >= 0.88;
-      if (d < bestD) { bestD = d; best = b; headHit = head; }
+      if (d > w.range + 0.6) continue;
+      const hb = charHitboxes(b);
+      const chest = [b.x, (hb.bodyMin[1] + hb.bodyMax[1]) * 0.5, b.z];
+      const toC = [chest[0] - eye[0], chest[1] - eye[1], chest[2] - eye[2]];
+      const dl = Math.hypot(toC[0], toC[1], toC[2]) || 1;
+      const tw = rayWorld(state.map, eye, [toC[0] / dl, toC[1] / dl, toC[2] / dl], dl);
+      if (tw < dl - 0.35) continue;
+      const dotTo = pt => { const v = [pt[0] - eye[0], pt[1] - eye[1], pt[2] - eye[2]]; const vl = Math.hypot(v[0], v[1], v[2]) || 1; return (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / vl; };
+      const dh = dotTo(hb.head), db = dotTo(chest);
+      if (Math.max(dh, db) < 0.42) continue;
+      if (d < bestD) { bestD = d; best = b; headHit = dh >= db; }
     }
     if (best) {
       state.hits++; if (headHit) state.headshots++;
-      addImpact([best.x, headHit ? 1.67 : 1.1, best.z], 'blood');
+      const hb = charHitboxes(best);
+      addImpact([best.x, headHit ? hb.head[1] : (hb.bodyMin[1] + hb.bodyMax[1]) * 0.5, best.z], 'blood');
       damageBot(best, headHit ? w.head : w.damage, headHit, true);
     }
   }
@@ -1939,8 +1952,9 @@ const Game = (() => {
         if (state.mode !== 'online') {
           for (const bot of state.bots) {
             if (!bot.alive || bot.team === state.team) continue;
-            const th = raySphere(o, d, [bot.x, 1.67, bot.z], 0.27);
-            const tb = rayAABB(o, d, [bot.x - 0.42, 0.02, bot.z - 0.42], [bot.x + 0.42, 1.52, bot.z + 0.42]);
+            const hb = charHitboxes(bot);
+            const th = raySphere(o, d, hb.head, hb.headR);
+            const tb = rayAABB(o, d, hb.bodyMin, hb.bodyMax);
             if (th != null && th <= step + 0.02 && (bestT == null || th < bestT)) { bestT = th; hitBot = bot; head = true; }
             if (tb != null && tb <= step + 0.02 && (bestT == null || tb < bestT)) { bestT = tb; hitBot = bot; head = false; }
           }
@@ -2196,14 +2210,18 @@ const Game = (() => {
   function renderScoreboardRows() {
     const rows = [];
     if (state.mode === 'online') {
-      rows.push({ name: SAVE.name || 'Вы', team: 'ct', kills: state.kills, deaths: state.deaths, money: state.money || 0, loadout: loadoutTextFor('ct', state.weapon, 0, false, state.grenades, '') , me: true });
-      for (const rp of state.remotes.values()) rows.push({ name: rp.name, team: 'ct', kills: rp.kills || 0, deaths: rp.deaths || 0, money: 0, loadout: 'в сети', me: false });
+      const myPing = (typeof Net !== 'undefined' && Net.ping) ? Math.round(Net.ping) : 0;
+      rows.push({ name: SAVE.name || 'Вы', team: 'ct', kills: state.kills, deaths: state.deaths, ping: myPing, money: state.money || 0, loadout: loadoutTextFor('ct', state.weapon, 0, false, state.grenades, ''), me: true });
+      for (const rp of state.remotes.values()) rows.push({ name: rp.name, team: 'ct', kills: rp.kills || 0, deaths: rp.deaths || 0, ping: Math.round(+rp.ping || 0), money: 0, loadout: 'в сети', me: false });
     } else {
-      rows.push({ name: SAVE.name || 'Вы', team: state.team, kills: state.kills, deaths: state.deaths, money: Math.round(state.money || 0), loadout: loadoutTextFor(state.team, state.weapon, state.armor, state.hasDefuse, state.grenades, ''), me: true });
-      for (const b of state.bots) rows.push({ name: b.name, team: b.team, kills: b.kills || 0, deaths: b.deaths || 0, money: b.money || 0, loadout: loadoutTextFor(b.team, b.weapon, b.armor || 0, false, null, b.bought || ''), me: false, dead: !b.alive });
+      rows.push({ name: SAVE.name || 'Вы', team: state.team, kills: state.kills, deaths: state.deaths, ping: null, money: Math.round(state.money || 0), loadout: loadoutTextFor(state.team, state.weapon, state.armor, state.hasDefuse, state.grenades, ''), me: true });
+      for (const b of state.bots) rows.push({ name: b.name, team: b.team, kills: b.kills || 0, deaths: b.deaths || 0, ping: null, money: b.money || 0, loadout: loadoutTextFor(b.team, b.weapon, b.armor || 0, false, null, b.bought || ''), me: false, dead: !b.alive });
     }
     rows.sort((a, b) => (a.team === b.team ? b.kills - a.kills : (a.team === 'ct' ? -1 : 1)));
-    return rows.map(r => '<tr class="' + (r.me ? 'me ' : '') + (r.dead ? 'dead ' : '') + 'team-' + r.team + '"><td>' + esc(r.name) + '</td><td>' + (TEAM_INFO[r.team] || TEAM_INFO.ct).short + '</td><td>' + r.kills + '</td><td>' + r.deaths + '</td><td>' + (state.mode === 'online' ? '—' : '$' + r.money) + '</td><td>' + esc(r.loadout) + '</td></tr>').join('');
+    return rows.map(r => {
+      const pingCell = state.mode === 'online' ? (r.ping > 0 ? r.ping + ' мс' : '—') : '—';
+      return '<tr class="' + (r.me ? 'me ' : '') + (r.dead ? 'dead ' : '') + 'team-' + r.team + '"><td>' + esc(r.name) + '</td><td>' + (TEAM_INFO[r.team] || TEAM_INFO.ct).short + '</td><td>' + r.kills + '</td><td>' + r.deaths + '</td><td>' + pingCell + '</td><td>' + (state.mode === 'online' ? '—' : '$' + r.money) + '</td><td>' + esc(r.loadout) + '</td></tr>';
+    }).join('');
   }
   function updateCombatUi() {
     const online = state.mode === 'online';

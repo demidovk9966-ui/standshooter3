@@ -324,11 +324,11 @@ async function inviteFriendToLobby(fid, fname, mode) {
   try {
     const joined = await Net.createLobby({ name: lobbyName, mode, map, maxPlayers });
     const lid = joined && joined.lobby ? joined.lobby.id : '';
-    Net.send({ t: 'friend_invite', id: fid, lobbyId: lid, mode, map, name: lobbyName });
+    Net.send({ t: 'friend_invite', id: fid, lobbyId: lid, mode, map, name: lobbyName, maxPlayers });
     Net.send({ t: 'chat', text: '@' + (fname || 'Друг') + ', приглашаю в лобби «' + lobbyName + '»!' });
     toast('Приглашение отправлено: ' + (fname || 'Друг') + ' · ' + (CALIB_MODES_SHORT[mode] || 'FFA'), 3000, 'ok');
     closeHub();
-    Game.play('online', map, { roomId: lid });
+    Game.play('online', map, { roomId: lid, mode, maxPlayers, name: lobbyName });
   } catch (e) {
     toast('Не удалось создать лобби: ' + (e && e.message || 'ошибка'), 3000, 'bad');
   }
@@ -409,7 +409,7 @@ function onNetUi(evt, data) {
     if (!Game.state.active) {
       openModal('Приглашение в лобби',
         '<p style="margin:0 0 12px">' + esc(data.fromName || 'Друг') + ' приглашает вас сыграть: <b>' + esc(modeName) + '</b>' + (mapName ? ' · карта «' + esc(mapName) + '»' : '') + '.</p>' +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="primary" data-invite-accept="' + escAttr(data.lobbyId || '') + '|' + escAttr(data.map || 'core') + '">Принять и войти</button>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="primary" data-invite-accept="' + escAttr(data.lobbyId || '') + '|' + escAttr(data.map || 'core') + '" data-invite-mode="' + escAttr(data.mode || 'ffa') + '" data-invite-max="' + escAttr(String(data.maxPlayers || 0)) + '" data-invite-name="' + escAttr(data.lobbyName || '') + '">Принять и войти</button>' +
         '<button type="button" class="secondary" data-invite-decline="1">Позже</button></div>');
     }
   }
@@ -819,7 +819,7 @@ function joinLobbyById(id) {
   if (!l) { toast('Лобби уже закрыто', 2400, 'bad'); return; }
   if (l.full || (l.count || 0) >= (l.maxPlayers || 12)) { toast('Лобби заполнено', 2400, 'bad'); return; }
   closeHub();
-  Game.play('online', l.map || 'core', { roomId: l.id });
+  Game.play('online', l.map || 'core', { roomId: l.id, mode: l.mode, maxPlayers: l.maxPlayers, name: l.name });
 }
 
 function refreshFriendsHub() {
@@ -920,7 +920,7 @@ function joinPlayer(id) {
   if (p.status === 'playing') {
     if (p.lobbyId) {
       closeHub();
-      Game.play('online', p.map || 'core', { roomId: p.lobbyId });
+      Game.play('online', p.map || 'core', { roomId: p.lobbyId, mode: p.lobbyMode || p.mode, maxPlayers: p.lobbyMax || p.maxPlayers, name: p.lobbyName || p.name });
       return;
     }
     if (MAPS[p.map]) {
@@ -1503,7 +1503,7 @@ function boot() {
     if (acc) {
       const pr = String(acc.dataset.inviteAccept || '').split('|');
       closeModal();
-      if (pr[0]) { closeHub(); Game.play('online', MAPS[pr[1]] ? pr[1] : 'core', { roomId: pr[0] }); }
+      if (pr[0]) { closeHub(); Game.play('online', MAPS[pr[1]] ? pr[1] : 'core', { roomId: pr[0], mode: acc.dataset.inviteMode || '', maxPlayers: +acc.dataset.inviteMax || 0, name: acc.dataset.inviteName || '' }); }
       return;
     }
     if (e.target.closest && e.target.closest('[data-invite-decline]')) closeModal();
